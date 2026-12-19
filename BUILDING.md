@@ -50,10 +50,10 @@ Any existing aiml venv works as a seed, too, as long as it is new enough.
 ## 3. Fetch the pinned dependencies
 
 `aiml build` fetches what a config pins by itself (mirror, then Launchpad, then
-kontor; spec/68 F68-100e). `$KONTOR_TOKEN` goes only to kontor, never to the
-mirror or Launchpad (F68-63); aiml before 2026-12-19 also sent it to Launchpad,
-so rotate a token that was set during such a build and builds the git packages (OpenSSL, emsdk) from
-source. To fetch ahead of a build, for example for an offline machine:
+kontor; spec/68 F68-100e) and builds the git packages (OpenSSL, emsdk) from
+source. `$KONTOR_TOKEN` goes only to kontor, never to the mirror or Launchpad
+(F68-63); aiml before 2026-12-19 also sent it to Launchpad, so rotate a token
+that was set during such a build. To fetch ahead of a build, for example for an offline machine:
 
 ```bash
 aiml venv deps fetch --config exodus.json --config exodus2.json
