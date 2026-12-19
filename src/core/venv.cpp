@@ -1611,33 +1611,6 @@ void checkAssetTree(const fs::path& tree, bool inArchive, AssetIndex& index,
     if (files == 0) { problems.push_back(tree.string() + ": the package holds no file (F68-124)"); }
 }
 
-// F68-123 across packages: every stem of `mine` against the other packages
-// installed in the venv.
-void checkAgainstInstalled(const fs::path& root, const std::string& name, const AssetIndex& mine,
-                           std::vector<std::string>& problems) {
-    std::error_code ec;
-    fs::path dir = assetDir(root);
-    if (!fs::is_directory(dir, ec)) { return; }
-    std::vector<fs::path> others;
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ent.is_directory(ec) && ent.path().filename() != name) { others.push_back(ent.path()); }
-    }
-    std::sort(others.begin(), others.end());
-    for (const fs::path& other : others) {
-        AssetIndex theirs;
-        std::vector<std::string> ignored;
-        checkAssetTree(other, false, theirs, ignored);
-        for (const auto& kv : mine) {
-            auto hit = theirs.find(kv.first);
-            if (hit == theirs.end()) { continue; }
-            problems.push_back(name + ": " + kv.second + ": the " +
-                               std::string(AIML::AssetScanner::kind_name(static_cast<AIML::AssetKind>(kv.first.first))) +
-                               " '" + kv.first.second + "' is in the installed package " +
-                               other.filename().string() + " already, as " + hit->second + " (F68-123)");
-        }
-    }
-}
-
 int32_t reportProblems(const std::string& what, const std::vector<std::string>& problems) {
     for (const std::string& p : problems) { std::cerr << "  " << p << std::endl; }
     return fail(what + ": " + std::to_string(problems.size()) + " problem" +
@@ -1672,7 +1645,6 @@ int32_t cmdAssetPublish(const fs::path& root, const std::string& name, const std
     AssetIndex index;
     std::vector<std::string> problems;
     checkAssetTree(dir, false, index, problems);
-    checkAgainstInstalled(root, name, index, problems);
     if (!problems.empty()) { return reportProblems("asset publish " + name + " " + version, problems); }
 
     std::string base = kontorBase(kontorUrl);
@@ -1789,7 +1761,6 @@ int32_t cmdAssetInstall(const fs::path& root, const std::string& name, const std
     AssetIndex index;
     std::vector<std::string> problems;
     checkAssetTree(stage, true, index, problems);
-    checkAgainstInstalled(root, name, index, problems);
     if (!problems.empty()) {
         cleanup();
         return reportProblems("asset install " + name, problems);
@@ -2635,15 +2606,48 @@ std::string ownRoot() {
     return root;
 }
 
-std::string ownAssetRoot() {
-    std::string root = ownRoot();
+// F68-121: the project a compile in this working directory belongs to — `name` of
+// aiml.tool.json, else of exodus.json; "" when neither names one.
+std::string projectName() {
     std::string ret_val = "";
-    if (!root.empty()) {
+    for (const char* const file : {"aiml.tool.json", "exodus.json"}) {
         std::error_code ec;
-        fs::path dir = fs::path(root) / "assets";
-        ret_val = fs::is_directory(dir, ec) ? dir.string() : std::string();
+        if (!fs::is_regular_file(file, ec)) { continue; }
+        try {
+            const YAML::Node doc = YAML::LoadFile(file);   // JSON is YAML
+            if (doc.IsMap() && doc["name"] && doc["name"].IsScalar()) { ret_val = doc["name"].Scalar(); }
+        } catch (const std::exception&) {}                 // who builds that file reports it
+        if (!ret_val.empty()) { break; }
     }
     return ret_val;
+}
+
+// F68-121: <venv>/assets/<project>, "" when the venv has no such package.
+std::string projectAssetRoot(const std::string& venvRoot) {
+    std::string ret_val = "";
+    if (!venvRoot.empty()) {
+        const std::string project = projectName();
+        std::error_code ec;
+        const fs::path dir = assetDir(venvRoot) / project;
+        // A package name only: "..", "a/b" or "" never leave <venv>/assets.
+        if (assetPackageName(project) && fs::is_directory(dir, ec)) { ret_val = dir.string(); }
+    }
+    return ret_val;
+}
+
+std::string ownAssetRoot() {
+    const std::string root = ownRoot();
+    static bool told = false;
+    if (!root.empty() && !told && projectName().empty()) {
+        std::error_code ec;
+        const fs::path dir = assetDir(root);
+        if (fs::is_directory(dir, ec) && !fs::is_empty(dir, ec)) {
+            told = true;
+            std::cerr << "aiml: no project name here (aiml.tool.json or exodus.json) — no asset package of "
+                      << dir.string() << " is used (spec/68 F68-121)" << std::endl;
+        }
+    }
+    return projectAssetRoot(root);
 }
 
 namespace {

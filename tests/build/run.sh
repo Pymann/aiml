@@ -251,6 +251,20 @@ check "the compile targets wasm32 with a main (F68-88)" 'echo "$out" | grep -q "
 check "the module and its import are linked as .ll (F68-88)" \
   'grep -qx "$W/out/probe/main.ll" "$W/emcc.args" && grep -q "_aiml\.ll$" "$W/emcc.args" && ! grep -q "\.o$" "$W/emcc.args"'
 check "assets become --preload-file (F68-88)" 'grep -qx -- "--preload-file=assets" "$W/emcc.args"'
+# F68-128: only the package named like the project is preloaded, from the venv
+mkdir -p "$VENV/assets/probe/icons" "$VENV/assets/other_game/icons"
+echo '{"a": 1}' > "$VENV/assets/probe/icons/pa.json"; echo '{"a": 2}' > "$VENV/assets/other_game/icons/pa.json"
+out=$(winv); rc=$?
+check "the project's venv package is preloaded, another project's is not (F68-128)" \
+  '[ $rc -eq 0 ] && grep -qx -- "--preload-file=$VENV/assets/probe@$VENV/assets/probe" "$W/emcc.args" && ! grep -q other_game "$W/emcc.args"'
+[ $rc -eq 0 ] || echo "$out" | tail -5
+wcfg "$W/exodus-sub.json" sub_client main.aiml
+out=$(winv -c exodus-sub.json); rc=$?
+check "another configuration belongs to the project of exodus.json, not to its own name (F68-121)" \
+  '[ $rc -eq 0 ] && grep -qx -- "--preload-file=$VENV/assets/probe@$VENV/assets/probe" "$W/emcc.args"'
+rm -r "$VENV/assets"
+out=$(winv); rc=$?
+check "no package of the project: nothing from the venv (F68-128)" '[ $rc -eq 0 ] && ! grep -q "$VENV/assets" "$W/emcc.args"'
 check "flags, -L and -l as given, no rpath (F68-88)" \
   'grep -qx -- "-sASYNCIFY=1" "$W/emcc.args" && grep -qx -- "-L$W/rt" "$W/emcc.args" && grep -qx -- "-laiml_wasm" "$W/emcc.args" && ! grep -q rpath "$W/emcc.args"'
 out=$(FAKE_EM_VERSION=4.0.1 winv); rc=$?

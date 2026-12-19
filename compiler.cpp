@@ -1250,8 +1250,8 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
     // Asset Registry: scan roots once at the top of the compile.  Stored in
     // a singleton so builtin_registry can validate string-literal lookups and
     // the JIT-runtime can resolve stems via the same in-memory tables.
-    // spec/68 F68-121: the venv the compiler belongs to adds its one asset root,
-    // <venv>/assets (the asset packages of `aiml venv asset install`).
+    // spec/68 F68-121: the venv the compiler belongs to adds the project's asset
+    // package, <venv>/assets/<project> (`aiml venv asset install <project>`).
     {
         std::string roots = assetRootsStr;
         std::string venvAssets = aiml::venv::ownAssetRoot();

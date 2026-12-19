@@ -20,7 +20,7 @@ out again (`ufo layer apply`), so a venv is built once and then only moved aroun
   lib/aiml/<package>/…           installed packages, one directory each
   lib/aiml/aiml.assets.json      the asset packages `asset install` placed (§9)
   lib/aiml/aiml.release.json     the release `update` placed (§10; only once updated)
-  assets/<name>/…                asset packages, one directory each, the venv's asset root (§9)
+  assets/<project>/…             asset packages, one directory per project (§9)
   env                            the environment, for `. <venv>/env`
   __aiml_cache/                  the venv's object cache (F68-2; made on first use)
   __exodus_cache/                the venv's build cache: apt and git packages (F68-2)
@@ -831,7 +831,7 @@ gives a venv without `lib/wasm32/`.
 Assets (spec/44_7) that a project does not keep in its own repository — a texture set, a sound
 bank, a font family — come into a venv as **asset packages**: blobs in kontor's generic store,
 fetched by name and version like a tool (§6.1), and found by every compile and every run of the
-venv's compiler without a line in the project's configuration.
+project they are named after, without a line in its configuration.
 
 ```
 aiml venv asset install <name> --kontor <url> --version <v>
@@ -842,8 +842,8 @@ aiml venv asset remove <name>
 ```
 
 ```
-<venv>/assets/                   the one asset root of the venv (F68-121)
-  <name>/…                       one directory per asset package, as its archive has it
+<venv>/assets/<name>/…           one directory per asset package, as its archive has it: the asset
+                                 root of the project <name>, and of no other (F68-121)
 <venv>/lib/aiml/aiml.assets.json what `asset install` placed, and where it came from (F68-126)
 ```
 
@@ -853,15 +853,20 @@ aiml venv asset remove <name>
   archive's root **is** the package: `icons/hammer.png` in the archive is
   `<venv>/assets/<name>/icons/hammer.png` (no wrapper directory, unlike F68-62).  It holds
   directories and regular files of the kinds of spec/44_7 and nothing else.
-- **F68-121** **One root, one directory per package.**  Every package lies in
-  `<venv>/assets/<name>/`, and `<venv>/assets` is the venv's **one** asset root: the compiler of
-  the venv (F68-31: found from its own image, not from `AIML_VENV`) adds it to the roots of
-  `--asset-roots` on every compile and every JIT run, when the directory exists.  The scanner
-  walks it recursively, so lookup stays by stem (`gl.tex("hammer")`) and the directory a file
-  lies in means nothing to the code; the directory per package is for the venv — an update
-  replaces it and a removal deletes it, with no file list to keep and no file of an older
-  version left behind to be found.  Project assets and venv assets are one store: a stem in both
-  is the duplicate error of spec/44_7 at compile time.
+- **F68-121** **A project's package is its asset directory** (revised 2026-12-19; before, every
+  package of the venv was in every compile).  A package is named like the project it belongs to and
+  lies in `<venv>/assets/<project>/`.  The compiler of the venv (F68-31: found from its own image,
+  not from `AIML_VENV`) adds exactly that directory to the roots of `--asset-roots` on every
+  compile and every JIT run, when it exists; no other package is looked at.  The project is the one
+  of the **working directory**: `name` of its `aiml.tool.json`, else of its `exodus.json` — not of
+  the configuration being built, so `exodus-web.json` with the name `client_web` still belongs to
+  the project of `exodus.json`.  The name is taken as it is: one that is no package name (F68-122)
+  has no package.  Without a project name no package is used, and when the venv has some, one line
+  on stderr says so.  The scanner walks the directory recursively, so lookup stays by stem
+  (`gl.tex("hammer")`) and the directory a file lies in means nothing to the code; an update
+  replaces the package's directory and a removal deletes it, with no file list to keep.  The
+  project's own assets and its package are one store: a stem in both is the duplicate error of
+  spec/44_7 at compile time.
 - **F68-122** **Names are snake_case — every one.**  The package name is `[a-z][a-z0-9]*(_[a-z0-9]+)*`;
   every directory in the archive and every file's stem is `[a-z0-9]+(_[a-z0-9]+)*` (lowercase
   letters and digits in words joined by single underscores: no uppercase, no `-`, no space, no
@@ -872,16 +877,17 @@ aiml venv asset remove <name>
   a package that loses files on the way into the store is not the package that was published.
 - **F68-123** **No duplicates.**  A stem is unique **per kind** (spec/44_7's stores: texture,
   audio, shader, font, data, mesh) — within the package (`icons/hammer.png` and
-  `items/hammer.webp` are two textures `hammer`) and across all packages of the venv.  The same
-  stem in two kinds (`golem.png`, `golem.ogg`) is allowed, as in spec/44_7.  A duplicate is
-  refused naming both paths and, across packages, both packages; nothing is placed.
+  `items/hammer.webp` are two textures `hammer`).  The same stem in two kinds (`golem.png`,
+  `golem.ogg`) is allowed, as in spec/44_7.  A duplicate is refused naming both paths; nothing is
+  placed.  Two packages may have a stem in common: no compile sees both (F68-121; until
+  2026-12-19 it did, and the second package was refused).
 - **F68-124** **What else is refused**: an empty package, a symbolic link, a hard link that
   unpacks as a second name, any entry that is not a directory or a regular file, a file whose
   extension is no asset kind (spec/44_7's "warn + skip" is for a project's working tree, not for
   a package), and everything the untar of spec/33_2 §3.7a refuses (an absolute path, `..`).
 - **F68-125** **The rules hold when publishing.**  `asset publish` checks F68-122 to F68-124 on
-  `--path <dir>` **before it touches the network**, and F68-123 also against the other packages
-  installed in `<dir>`'s venv, so a package that cannot be installed is never published.  The
+  `--path <dir>` **before it touches the network**, so a package that cannot be installed is never
+  published.  The
   archive is reproducible as in F68-72 (sorted, mtime 0, owner 0:0, `gzip -n`), its root the
   directory's content.  A version that kontor has (`GET` answers `200`) is refused as in F68-73 —
   kontor's generic store replaces on `PUT`, so the refusal is the client's — unless
@@ -890,8 +896,7 @@ aiml venv asset remove <name>
 - **F68-126** **Installing.**  `--kontor`: the blob is streamed into
   `<venv>/__aiml_cache/venv_assets/<name>/<version>/<name>.tar.gz` (F68-52: the venv's cache, not
   its layout), `--path`: that archive is taken as it is.  It is unpacked into a staging directory in
-  the same cache, checked (F68-122 to F68-124, F68-123 against every **other** installed
-  package), and only then moved into place: the new tree is renamed to `<venv>/assets/<name>`,
+  the same cache, checked (F68-122 to F68-124), and only then moved into place: the new tree is renamed to `<venv>/assets/<name>`,
   the old one, if any, is removed after that — a failed install leaves the old version in use.
   The record `lib/aiml/aiml.assets.json` holds per name `source` (`kontor:<url>` or
   `path:<archive>`), `version` and `digest` (`sha256:` over the archive).  The same name with the
@@ -909,25 +914,29 @@ aiml venv asset remove <name>
   of files; **`asset remove <name>`** deletes `<venv>/assets/<name>/` and its record.  Neither
   touches the cache.
 - **F68-128** **Where the stores point.**  A compiled program (AOT and wasm32) registers its
-  assets at start-up (spec/44_7 "Persistent paths"); a file of the venv's asset root is
+  assets at start-up (spec/44_7 "Persistent paths"); a file of the project's package is
   registered by its **absolute** path, a project file cwd-relative as before — the venv's files
   do not move with the working directory.  For `output_type: wasm`, `aiml build` preloads the
-  venv's asset root under the same absolute path (`--preload-file=<root>@<root>`), next to the
-  `asset_directories` (F68-88).
+  project's package under the same absolute path (`--preload-file=<dir>@<dir>`, `<dir>` =
+  `<venv>/assets/<project>`), next to the `asset_directories` (F68-88); without such a package
+  nothing from the venv goes into the bundle.
 - **F68-129** **What this is not.**  No dependency between packages, no "latest" (the version is
-  always named), no partial install, no per-project selection — every package of the venv is in
-  every compile of that venv's compiler; a project that must not see one uses another venv.
+  always named), no partial install, and no package shared by several projects: a project sees the
+  one that bears its name.
 
 Tests: `tests/venv/run.sh` §9 against `tests/venv/kontor_stub.aiml` (which also serves and takes
 `/generic/<name>/<version>/<file>`): publish refused without a token, with an uppercase file, a
 `-` in a directory, a double `_`, an unknown extension, a symbolic link, a duplicate stem within
-the package and one against an installed package — each before anything is sent, the stub's
+the package — each before anything is sent, the stub's
 store unchanged; a published version refused a second time and replaced with `--overwrite`;
 install from kontor and from a local archive into `<venv>/assets/<name>/`, the record, the same
 digest a no-op, an update without a file of the old version left, a refused archive leaving the
 old version in place, `list` and `remove`; and a program that finds a texture and a data asset
 of a package by stem, through the JIT and as an AOT program run from another directory, without
-`--asset-roots`.  F68-126a: an `asset install` into a venv assembled by unpacking the release
+`--asset-roots`; the same program in a project of another name, with the name from
+`aiml.tool.json`, with a name that is no package name and without a name (one line on stderr); two
+packages with a stem in common side by side.  `tests/build/run.sh`: a wasm build preloads the
+project's package only, also from a configuration with a name of its own.  F68-126a: an `asset install` into a venv assembled by unpacking the release
 tarball (no `lib/aiml/`, as CI consumes it) succeeds and places the record.
 
 ## 10. Updating the venv's aiml — `aiml venv update` (decided 2026-11-26)

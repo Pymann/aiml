@@ -720,7 +720,9 @@ else
     [ $rc -eq 0 ] || echo "$out" | tail -3
 
     # a program finds the package's assets by stem — no --asset-roots (F68-121/128)
+    # for the project of that name (F68-121)
     mkdir -p "$WORK/aprog" "$WORK/elsewhere/much/deeper"
+    printf '{"name": "ui_icons"}\n' > "$WORK/aprog/exodus.json"
     cat > "$WORK/aprog/useassets.aiml" <<'EOT'
 - def:
     name: main
@@ -756,15 +758,33 @@ EOT
     check "a stem in the project and in a package is the duplicate of spec/44_7 (F68-121)" \
       '[ $rc -ne 0 ] && echo "$out" | grep -q "duplicate stem"'
 
-    # a second package that clashes with the installed one
+    # F68-121: another project, or none, does not see the package
+    printf '{"name": "other_game"}\n' > "$WORK/aprog/exodus.json"
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" useassets.aiml 2>&1); rc=$?
+    check "a project of another name does not see the package (F68-121)" '[ $rc -ne 0 ] && ! echo "$out" | grep -q "balance {"'
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" --asset-roots=own useassets.aiml 2>&1); rc=$?
+    check "…so its own stem of the same name is no duplicate (F68-121/123)" '! echo "$out" | grep -q "duplicate stem"'
+    printf '{"name": "ui_icons"}\n' > "$WORK/aprog/aiml.tool.json"
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" useassets.aiml 2>&1); rc=$?
+    check "aiml.tool.json names the project before exodus.json (F68-121)" '[ $rc -eq 0 ] && echo "$out" | grep -q "balance {"'
+    printf '{"name": "../assets/ui_icons"}\n' > "$WORK/aprog/aiml.tool.json"
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" useassets.aiml 2>&1); rc=$?
+    check "a name that is no package name finds none (F68-121)" '[ $rc -ne 0 ] && ! echo "$out" | grep -q "balance {"'
+    rm "$WORK/aprog/aiml.tool.json" "$WORK/aprog/exodus.json"
+    out=$(cd "$WORK/aprog" && AIML_MEM_V3=1 "$AV/bin/aiml" useassets.aiml 2>&1); rc=$?
+    check "without a project name no package, said in one line (F68-121)" \
+      '[ $rc -ne 0 ] && [ "$(echo "$out" | grep -c "no project name here")" = 1 ]'
+
+    # a second package with a stem the installed one has: another project's, no clash
     AQ="$WORK/apkg/ui_more"; mkdir -p "$AQ/x"; cp "$AP/icons/hammer.png" "$AQ/x/hammer.png"
     out=$(KONTOR_TOKEN=stub-writer AIML_VENV="$AV" "$AIML" venv asset publish ui_more --version 1.0.0 --path "$AQ" --kontor "$URL" 2>&1); rc=$?
-    check "publish refuses a stem an installed package has, naming it (F68-123/125)" \
-      '[ $rc -ne 0 ] && echo "$out" | grep -q "ui_icons" && [ ! -e "$SRV/generic/ui_more" ]'
+    check "a stem of another installed package is no reason to refuse publishing (F68-123/125)" \
+      '[ $rc -eq 0 ] && [ -f "$SRV/generic/ui_more/1.0.0/ui_more.tar.gz" ]'
     tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$AQ" -czf "$WORK/ui_more.tar.gz" x
     out=$(AIML_VENV="$AV" "$AIML" venv asset install ui_more --path "$WORK/ui_more.tar.gz" 2>&1); rc=$?
-    check "install refuses it too, naming both packages, nothing placed (F68-123/126)" \
-      '[ $rc -ne 0 ] && echo "$out" | grep -q "ui_icons" && echo "$out" | grep -q "ui_more" && [ ! -e "$AV/assets/ui_more" ]'
+    check "…nor installing it: both lie in the venv side by side (F68-121/123)" \
+      '[ $rc -eq 0 ] && [ -f "$AV/assets/ui_more/x/hammer.png" ] && [ -f "$AV/assets/ui_icons/icons/hammer.png" ]'
+    out=$(AIML_VENV="$AV" "$AIML" venv asset remove ui_more 2>&1)
 
     # the update: 1.1.0 drops balance.json and brings golem.png
     rm "$AP/data/balance.json"; rmdir "$AP/data"; cp tests/_asset_fixtures/basic/resources/textures/golem.png "$AP/icons/"
@@ -785,7 +805,7 @@ EOT
     check "asset remove takes the directory and the record (F68-127)" \
       '[ $rc -eq 0 ] && [ ! -e "$AV/assets/ui_icons" ] && ! grep -q ui_icons "$AV/lib/aiml/aiml.assets.json"'
     out=$(AIML_VENV="$AV" "$AIML" venv asset install ui_more --path "$WORK/ui_more.tar.gz" 2>&1); rc=$?
-    check "with ui_icons gone, ui_more installs from a local archive (F68-126)" \
+    check "ui_more installs from a local archive (F68-126)" \
       '[ $rc -eq 0 ] && [ -f "$AV/assets/ui_more/x/hammer.png" ] && grep -q "\"source\": \"path:$WORK/ui_more.tar.gz\"" "$AV/lib/aiml/aiml.assets.json"'
 
     # F68-126a: a venv unpacked straight from the release tarball has no lib/aiml/ (only
