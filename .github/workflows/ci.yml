@@ -178,7 +178,9 @@ jobs:
         run: ${SEED_AIML} build -c exodus-zim.json -j "$(nproc)"
 
       - name: Build wasm32 runtime (aiml build -c exodus-wasm-runtime.json)
-        run: ${SEED_AIML} build -c exodus-wasm-runtime.json -j "$(nproc)"
+        # AIML: the compiler that runs the post_linkage hook; a seed from before F68-185
+        # does not name itself.
+        run: AIML="$SEED_AIML" "$SEED_AIML" build -c exodus-wasm-runtime.json -j "$(nproc)"
 
       - name: Save pinned .deb cache
         if: steps.debcache.outputs.cache-hit != 'true'
