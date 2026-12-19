@@ -36,8 +36,16 @@ std::string ownRoot();
 std::string aimlCacheDir();
 std::string exodusCacheDir();
 
-// <venv>/assets of that venv when the directory exists, else "" — the asset root
-// every compile of this compiler adds to its --asset-roots (spec/68 F68-121).
+// The project of the working directory: `name` of aiml.tool.json, else of
+// exodus.json, else "" (spec/68 F68-121).
+std::string projectName();
+
+// <venvRoot>/assets/<project> when that directory exists, else "" — the one asset
+// package a compile of that venv's compiler sees (spec/68 F68-121).
+std::string projectAssetRoot(const std::string& venvRoot);
+
+// projectAssetRoot of the venv this compiler lies in: what every compile adds to
+// its --asset-roots.  Says once when there are packages but no project name.
 std::string ownAssetRoot();
 
 // `aiml venv create <dir> [--runtime <libaiml.so>]`, `aiml venv <verb> ...` —

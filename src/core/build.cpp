@@ -137,8 +137,9 @@ std::string venvRoot() {
     return "";
 }
 
-// F68-121/128: <venv>/assets of the venv a compiler binary lies in ("" when it lies
-// in none or the venv has no asset packages) — the root that compiler scans.
+// F68-121/128: <venv>/assets/<project> of the venv a compiler binary lies in ("" when
+// it lies in none or the venv has no package of this project) — the root that
+// compiler scans.
 std::string compilerVenvAssets(const std::string& compiler) {
     std::string ret_val = "";
     if (!compiler.empty()) {
@@ -146,8 +147,7 @@ std::string compilerVenvAssets(const std::string& compiler) {
         fs::path exe = fs::canonical(compiler, ec);
         if (!ec && exe.parent_path().filename() == "bin") {
             fs::path root = exe.parent_path().parent_path();
-            fs::path dir = root / "assets";
-            ret_val = isVenvRoot(root) && fs::is_directory(dir, ec) ? dir.string() : std::string();
+            if (isVenvRoot(root)) { ret_val = aiml::venv::projectAssetRoot(root.string()); }
         }
     }
     return ret_val;
@@ -1513,7 +1513,7 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
         if (c.outputType == "shared_lib") { cmd.push_back("-shared"); }
         if (wasm) {                                            // F68-88: assets go into the bundle
             for (const std::string& a : c.assets) { cmd.push_back("--preload-file=" + a); }
-            // F68-128: the compiler's venv asset root, under the absolute path the
+            // F68-128: the project's package in the compiler's venv, under the absolute path the
             // module registers its files by.
             std::string venvAssets = compilerVenvAssets(compilerFromEnv());
             if (!venvAssets.empty()) { cmd.push_back("--preload-file=" + venvAssets + "@" + venvAssets); }
