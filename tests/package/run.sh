@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh — `aiml package` (spec/68 §15), `venv update --path` (F68-174), <venv>/kontor.env (§3.1) and
-# `aiml venv service` (§16).  Needs no kontor and no systemd: kontor_stub.py is the first, recording
+# `aiml venv service` (§16).  Needs no kontor and no systemd: kontor_stub.aiml is the first, recording
 # stand-ins for systemctl and sudo are the second.  Nothing outside the work directory is touched.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -115,65 +115,61 @@ mkdir "$WORK/flach"; tar -xzf "$(pkg v2.0.0.40)" -C "$WORK/flach" --strip-compon
 update --path "$WORK/flach.tar.gz"
 check "the form kontor keeps, without the top directory, works too" '[ $rc -eq 0 ] && [ "$(cat "$V/lib/aiml.version")" = v2.0.0.40 ]'
 
-if [ -x /usr/bin/python3 ]; then
 echo "── kontor.env and publishing (§3.1, F68-175) ──"
-    K="$WORK/kontor"; mkdir "$K"
-    /usr/bin/python3 tests/package/kontor_stub.py "$K" geheim-123 "$WORK/port" & STUB=$!
-    for _ in $(seq 100); do [ -f "$WORK/port" ] && break; sleep 0.1; done
-    URL="http://127.0.0.1:$(cat "$WORK/port")"
-    publish() { out=$(AIML_VENV="$V" "$AIML" package publish "$@" 2>&1); rc=$?; }
-    publish "$(pkg v2.0.0.5)"
-    check "without a kontor: refused" '[ $rc -ne 0 ] && echo "$out" | grep -q "kontor.env"'
-    publish "$(pkg v2.0.0.5)" --kontor "$URL"
-    check "without a token: refused" '[ $rc -ne 0 ] && echo "$out" | grep -q KONTOR_TOKEN && [ -z "$(ls -A "$K")" ]'
-    printf '# kontor\nexport KONTOR_URL="%s/"\nKONTOR_TOKEN=geheim-123\n' "$URL" > "$V/kontor.env"; chmod 644 "$V/kontor.env"
-    publish "$(pkg v2.0.0.5)"
-    check "with kontor.env nothing else is needed (F68-181)" '[ $rc -eq 0 ]'
-    check "a readable token file gets a warning" 'echo "$out" | grep -q "chmod 600"'
-    chmod 600 "$V/kontor.env"
-    check "the token is not printed" '! echo "$out" | grep -q geheim'
-    T="$K/generic/aiml/v2.0.0.5/aiml-x86_64-linux.tar.gz"
-    check "the generic store has the venv form: no top directory, the marker in env" \
-      '[ "$(tar -tzf "$T" | grep -v "/$" | sort | tr "\n" " ")" = "LICENSE bin/aiml env lib/aiml.version lib/libaiml.so lib/libneu.so.1 " ] && [ "$(tar -xzOf "$T" env)" = "# aiml venv" ]'
-    check "the registry has the image under the version" '[ -f "$K/oci/aiml/manifests/v2.0.0.5" ]'
-    publish "$(pkg v2.0.0.5)"
-    check "a published version is not replaced (F68-73)" '[ $rc -ne 0 ] && echo "$out" | grep -q "already in kontor"'
-    publish "$(pkg v2.0.0.5)" --overwrite
-    check "--overwrite replaces it" '[ $rc -eq 0 ]'
-    publish "$(pkg v2.0.0.40)" --tag abc123 --tag v2.0.0.40
-    publish "$(pkg v2.0.0.40)" --tag abc123
-    check "several tags; a tag that is no version moves" '[ $rc -eq 0 ] && [ -f "$K/oci/aiml/manifests/abc123" ] && [ -f "$K/generic/aiml/v2.0.0.40/aiml-x86_64-linux.tar.gz" ]'
-    publish "$A"
-    check "any project's package can be published" '[ $rc -eq 0 ] && [ -f "$K/generic/demo/0.3.0/demo-x86_64-linux.tar.gz" ] && [ -f "$K/oci/demo/manifests/0.3.0" ]'
-    publish "$WORK/flach.tar.gz"
-    check "a file that aiml package did not make is refused" '[ $rc -ne 0 ] && echo "$out" | grep -q "aiml package"'
+K="$WORK/kontor"; mkdir "$K"
+PORT=$((20000 + RANDOM % 20000)); URL="http://127.0.0.1:$PORT"
+KONTOR_STUB_DIR="$K" KONTOR_STUB_TOKEN=geheim-123 AIML_MEM_V3=1 "$AIML" tests/package/kontor_stub.aiml -- $PORT > "$WORK/stub.log" 2>&1 & STUB=$!
+for _ in $(seq 300); do (: < "/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 0.1; done
+publish() { out=$(AIML_VENV="$V" "$AIML" package publish "$@" 2>&1); rc=$?; }
+publish "$(pkg v2.0.0.5)"
+check "without a kontor: refused" '[ $rc -ne 0 ] && echo "$out" | grep -q "kontor.env"'
+publish "$(pkg v2.0.0.5)" --kontor "$URL"
+check "without a token: refused" '[ $rc -ne 0 ] && echo "$out" | grep -q KONTOR_TOKEN && [ -z "$(ls -A "$K")" ]'
+printf '# kontor\nexport KONTOR_URL="%s/"\nKONTOR_TOKEN=geheim-123\n' "$URL" > "$V/kontor.env"; chmod 644 "$V/kontor.env"
+publish "$(pkg v2.0.0.5)"
+check "with kontor.env nothing else is needed (F68-181)" '[ $rc -eq 0 ]'
+check "a readable token file gets a warning" 'echo "$out" | grep -q "chmod 600"'
+chmod 600 "$V/kontor.env"
+check "the token is not printed" '! echo "$out" | grep -q geheim'
+T="$K/generic/aiml/v2.0.0.5/aiml-x86_64-linux.tar.gz"
+check "the generic store has the venv form: no top directory, the marker in env" \
+  '[ "$(tar -tzf "$T" | grep -v "/$" | sort | tr "\n" " ")" = "LICENSE bin/aiml env lib/aiml.version lib/libaiml.so lib/libneu.so.1 " ] && [ "$(tar -xzOf "$T" env)" = "# aiml venv" ]'
+check "the registry has the image under the version" '[ -f "$K/oci/aiml/manifests/v2.0.0.5" ]'
+publish "$(pkg v2.0.0.5)"
+check "a published version is not replaced (F68-73)" '[ $rc -ne 0 ] && echo "$out" | grep -q "already in kontor"'
+publish "$(pkg v2.0.0.5)" --overwrite
+check "--overwrite replaces it" '[ $rc -eq 0 ]'
+publish "$(pkg v2.0.0.40)" --tag abc123 --tag v2.0.0.40
+publish "$(pkg v2.0.0.40)" --tag abc123
+check "several tags; a tag that is no version moves" '[ $rc -eq 0 ] && [ -f "$K/oci/aiml/manifests/abc123" ] && [ -f "$K/generic/aiml/v2.0.0.40/aiml-x86_64-linux.tar.gz" ]'
+publish "$A"
+check "any project's package can be published" '[ $rc -eq 0 ] && [ -f "$K/generic/demo/0.3.0/demo-x86_64-linux.tar.gz" ] && [ -f "$K/oci/demo/manifests/0.3.0" ]'
+publish "$WORK/flach.tar.gz"
+check "a file that aiml package did not make is refused" '[ $rc -ne 0 ] && echo "$out" | grep -q "aiml package"'
 
-    echo v2.0.0.4 > "$V/lib/aiml.version"
-    update
-    check "update without arguments takes kontor's newest of the major, not GitHub's (F68-181)" \
-      '[ $rc -eq 0 ] && [ "$(cat "$V/lib/aiml.version")" = v2.0.0.40 ] && grep -q "kontor:$URL" "$V/lib/aiml/aiml.release.json"'
-    update
-    check "again: up to date" '[ $rc -eq 0 ] && echo "$out" | grep -q "up to date"'
-    update --kontor http://127.0.0.1:1 --version v2.0.0.5
-    check "another --kontor is ignored, and said so" '[ $rc -eq 0 ] && [ "$(cat "$V/lib/aiml.version")" = v2.0.0.5 ] && echo "$out" | grep -q "is ignored"'
-    out=$(KONTOR_TOKEN=falsch AIML_VENV="$V" "$AIML" venv update 2>&1); rc=$?
-    check "the token of the environment does not count then" '[ $rc -eq 0 ]'
-    check "kontor.env survives every update" 'grep -q geheim-123 "$V/kontor.env"'
+echo v2.0.0.4 > "$V/lib/aiml.version"
+update
+check "update without arguments takes kontor's newest of the major, not GitHub's (F68-181)" \
+  '[ $rc -eq 0 ] && [ "$(cat "$V/lib/aiml.version")" = v2.0.0.40 ] && grep -q "kontor:$URL" "$V/lib/aiml/aiml.release.json"'
+update
+check "again: up to date" '[ $rc -eq 0 ] && echo "$out" | grep -q "up to date"'
+update --kontor http://127.0.0.1:1 --version v2.0.0.5
+check "another --kontor is ignored, and said so" '[ $rc -eq 0 ] && [ "$(cat "$V/lib/aiml.version")" = v2.0.0.5 ] && echo "$out" | grep -q "is ignored"'
+out=$(KONTOR_TOKEN=falsch AIML_VENV="$V" "$AIML" venv update 2>&1); rc=$?
+check "the token of the environment does not count then" '[ $rc -eq 0 ]'
+check "kontor.env survives every update" 'grep -q geheim-123 "$V/kontor.env"'
 
-    # F68-182: the token must not travel
-    cp "$V/kontor.env" "$V/kontor.env~"; mkdir -p "$V/share/kontor.env"; echo harmlos > "$V/share/kontor.env/x"
-    out=$(AIML_VENV="$V" "$AIML" venv publish --oci --repo probe --tag t1 2>&1); rc=$?
-    all=$(for b in "$K"/oci/probe/blobs/*; do gzip -dc "$b" 2>/dev/null; done | tr '\0' '\n')
-    check "venv publish --oci leaves kontor.env out, editor copies too (F68-182)" \
-      '[ $rc -eq 0 ] && [ -n "$all" ] && ! grep -qa geheim-123 <<<"$all" && echo "$out" | grep -q "left out kontor.env"'
-    check "only at the root of the venv" 'grep -qa harmlos <<<"$all"'
-    rm -rf "$V/kontor.env~" "$V/share"
-    sed -i /KONTOR_URL/d "$V/kontor.env"; update
-    check "a kontor.env without KONTOR_URL is refused, not skipped" '[ $rc -ne 0 ] && echo "$out" | grep -q "no KONTOR_URL"'
-    rm "$V/kontor.env"
-else
-    echo "  skip kontor.env and publishing (no /usr/bin/python3)"
-fi
+# F68-182: the token must not travel
+cp "$V/kontor.env" "$V/kontor.env~"; mkdir -p "$V/share/kontor.env"; echo harmlos > "$V/share/kontor.env/x"
+out=$(AIML_VENV="$V" "$AIML" venv publish --oci --repo probe --tag t1 2>&1); rc=$?
+all=$(for b in "$K"/oci/probe/blobs/*; do gzip -dc "$b" 2>/dev/null; done | tr '\0' '\n')
+check "venv publish --oci leaves kontor.env out, editor copies too (F68-182)" \
+  '[ $rc -eq 0 ] && [ -n "$all" ] && ! grep -qa geheim-123 <<<"$all" && echo "$out" | grep -q "left out kontor.env"'
+check "only at the root of the venv" 'grep -qa harmlos <<<"$all"'
+rm -rf "$V/kontor.env~" "$V/share"
+sed -i /KONTOR_URL/d "$V/kontor.env"; update
+check "a kontor.env without KONTOR_URL is refused, not skipped" '[ $rc -ne 0 ] && echo "$out" | grep -q "no KONTOR_URL"'
+rm "$V/kontor.env"
 
 echo "── aiml venv service (spec/68 §16) ──"
 D="$WORK/dienst"; mkdir -p "$D"; printf '#!/bin/sh\nexec sleep 1\n' > "$D/dienstd"; chmod +x "$D/dienstd"

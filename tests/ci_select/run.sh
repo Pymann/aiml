@@ -35,7 +35,7 @@ check "aiml build and a venv fixture: the same drivers" \
 out=$(sel compiler.cpp)
 check "a compiler source: everything" '[ "$(val "$out" scope)" = full ] && [ "$(val "$out" corpus)" = all ] && [ "$(val "$out" valgrind)" = true ] && [ "$(val "$out" aot)" = true ]'
 check "and says why" 'grep -q "compiler.cpp" "$WORK/why"'
-for f in src/sys/http_runtime.cpp main.cpp .github/workflows/ci.yml tools/ci/package_release.sh run_all_tests.sh \
+for f in src/sys/http_runtime.cpp main.cpp .github/workflows/ci.yml tools/ci/check_package.aiml run_all_tests.sh \
          tools/check_expected_failures.sh exodus2.json somewhere/new_thing.txt; do
     out=$(sel "$f")
     check "$f: everything" '[ "$(val "$out" scope)" = full ]'

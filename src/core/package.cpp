@@ -439,7 +439,8 @@ int32_t cmdPublishPackage(const std::string& fileArg, const std::string& kontorA
                 return fail(name + " " + version + " is already in kontor at " + base +
                             " — a published version is not replaced; take a new version, or --overwrite (spec/68 F68-175)");
             }
-            if (status == 401 || status == 403) { return fail(url + ": HTTP " + std::to_string(status)); }
+            // Anything but "not there" leaves open whether it is.
+            if (status != 404) { return fail(url + ": HTTP " + std::to_string(status) + " — nothing sent"); }
         }
     }
     // The image first: `update --kontor` asks for it first too.

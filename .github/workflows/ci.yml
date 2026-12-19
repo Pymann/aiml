@@ -67,7 +67,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            g++ python3-venv dpkg-dev valgrind patchelf \
+            g++ python3-venv dpkg-dev valgrind \
             xvfb x11-utils libgl1-mesa-dri
           # xvfb + x11-utils: run_all_tests.sh asks xdpyinfo whether the display
           # is real before it runs a display test.  libgl1-mesa-dri gives that
@@ -261,7 +261,8 @@ jobs:
         id: package
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME}"; else v="git-${GITHUB_SHA::7}"; fi
-          REQUIRE_WASM=1 bash tools/ci/package_release.sh "$v" dist
+          out/aiml/aiml package --version "$v" -o "dist/aiml-$v-linux-x86_64.tar.gz"
+          out/aiml/aiml tools/ci/check_package.aiml -- "dist/aiml-$v-linux-x86_64.tar.gz"
 
       - name: Upload package
         uses: actions/upload-artifact@v4

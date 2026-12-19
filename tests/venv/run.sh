@@ -222,7 +222,7 @@ check "the package landed in lib/aiml and in the table (F68-54)" \
 
 # F68-126a, the other half: a venv unpacked from the release tarball has no
 # `lib/aiml/` -- that directory holds the records of THIS venv, so
-# tools/ci/package_release.sh rightly ships none of them.  `asset install`
+# `aiml package` rightly ships none of them.  `asset install`
 # creates it since 42f7f551; a TOOL install writes `lib/aiml/<name>/` and
 # `aiml.packages.json` and does not.  Its own venv, so a failure here reports
 # once instead of taking the ground from every case after it.
@@ -897,7 +897,7 @@ EOT
     echo "── §10: aiml venv update ──"
     # GitHub's release API, as files the stub serves (F68-130)
     RELD="$WORK/rel"; mkdir -p "$RELD" "$SRV/repos/Pymann/aiml" "$SRV/dl"
-    mkrel() {  # mkrel <tag> [extra lib] — a release tarball as package_release.sh makes one
+    mkrel() {  # mkrel <tag> [extra lib] — a release tarball as `aiml package` makes one
         local tag="$1" n="aiml-$1-linux-x86_64"
         rm -rf "$RELD/$n"; mkdir -p "$RELD/$n/bin" "$RELD/$n/lib/wasm32"
         cp "$AIML" "$RELD/$n/bin/aiml"

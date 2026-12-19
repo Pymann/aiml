@@ -1303,8 +1303,8 @@ aiml package publish <file.tar.gz> [--kontor <url>] [--tag <t>]… [--overwrite]
 ```
 
 What `aiml venv install` places into a venv, as one archive instead: to hand on, to update a venv
-from (F68-174), to publish.  aiml's own release is made this way; `tools/ci/package_release.sh`
-only proves the result.
+from (F68-174), to publish.  aiml's own release is made this way, without a script;
+`tools/ci/check_package.aiml` proves the result.
 
 - **F68-170** **It packs what is built.**  In the project's directory, from the same
   `aiml.tool.json` as `install` (F68-54), with the same rules for `files` (F68-54a): `programs` to
@@ -1343,7 +1343,7 @@ only proves the result.
 Tests: `tests/package/run.sh` — a project with a program, a library, and two pinned libraries of
 which only one is needed directly: the list of files, the search paths, the program run from the
 unpacked package with the build tree and the cache moved away, the same bytes twice, every refusal
-above; publishing against `tests/package/kontor_stub.py`, a generic store and a registry that want
+above; publishing against `tests/package/kontor_stub.aiml`, a generic store and a registry that want
 a token.
 
 ## 16. Services — `aiml venv service` (decided 2026-12-19)
