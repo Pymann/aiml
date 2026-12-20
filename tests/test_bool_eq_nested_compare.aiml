@@ -1,0 +1,53 @@
+# SPEC: 04_1_precedence,04_math
+# eq/neq between a bool (stored as i8) and a nested comparison (an i1): the i1 is widened
+# with ZExt, true stays 1.  With SExt it became -1, and `{ eq: [flag, { lt: [1, 2] }] }`
+# was always false, `neq` always true (aiml v2.0.0.27, the_unknown SettlementBuilder.edge_chain).
+# Expected exit code: 0
+- class:
+    name: Probe
+    members: [[ready, bool]]
+
+- def:
+    name: is_less
+    args: [[left, i32], [right, i32]]
+    return: bool
+    body:
+      - return: { lt: [left, right] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [yes, bool, true]
+      - decl: [nope, bool, false]
+      - decl: [fails, i32, 0]
+      # bool variable left, nested comparison right
+      - if: { condition: { eq: [yes, { lt: [1, 2] }] }, else: [{ print: ["FAIL eq yes lt"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { eq: [yes, { eq: [nope, false] }] }, else: [{ print: ["FAIL eq yes eq"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { eq: [nope, { gt: [1, 2] }] }, else: [{ print: ["FAIL eq nope gt"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { neq: [yes, { lt: [1, 2] }] }, then: [{ print: ["FAIL neq yes lt"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { neq: [yes, { gt: [1, 2] }] }, else: [{ print: ["FAIL neq yes gt"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { eq: [yes, { gt: [1, 2] }] }, then: [{ print: ["FAIL eq yes gt"] }, { set: [fails, { +: [fails, 1] }] }] }
+      # nested comparison left, bool variable right
+      - if: { condition: { eq: [{ lt: [1, 2] }, yes] }, else: [{ print: ["FAIL eq lt yes"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { neq: [{ lt: [1, 2] }, yes] }, then: [{ print: ["FAIL neq lt yes"] }, { set: [fails, { +: [fails, 1] }] }] }
+      # stored into a bool, member and call result
+      - decl: [same, bool, { eq: [yes, { lt: [1, 2] }] }]
+      - if: { condition: same, else: [{ print: ["FAIL stored ${same}"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - decl: [probe, Probe]
+      - set: [probe.ready, true]
+      - if: { condition: { eq: [probe.ready, { le: [3, 3] }] }, else: [{ print: ["FAIL member"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { eq: [{ call: [is_less, 1, 2] }, { lt: [5, 6] }] }, else: [{ print: ["FAIL call"] }, { set: [fails, { +: [fails, 1] }] }] }
+      # in a loop: the right end piece of a chain (the_unknown edge_chain)
+      - decl: [idx, i32, 0]
+      - decl: [ends, i32, 0]
+      - decl: [want_end, bool, true]
+      - while:
+          condition: { lt: [idx, 4] }
+          body:
+            - if: { condition: { eq: [want_end, { eq: [idx, 3] }] }, then: [{ set: [ends, { +: [ends, 1] }] }] }
+            - set: [idx, { +: [idx, 1] }]
+      - if: { condition: { neq: [ends, 1] }, then: [{ print: ["FAIL loop ends ${ends}"] }, { set: [fails, { +: [fails, 1] }] }] }
+      - if: { condition: { neq: [fails, 0] }, then: [{ return: 1 }] }
+      - print: ["PASS bool_eq_nested_compare"]
+      - return: 0

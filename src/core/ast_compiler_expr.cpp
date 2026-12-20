@@ -1081,6 +1081,13 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
     return unsupported();
 }
 
+// Widens an integer operand to the other operand's width: an i1 (a comparison result, a
+// bool 0/1) with ZExt, every other integer with SExt (signed, spec/04_1).
+static llvm::Value* widenInt(CompilerContext& ctx, llvm::Value* value, llvm::Type* target) {
+    if (value->getType()->isIntegerTy(1)) { return ctx.builder.CreateZExt(value, target); }
+    return ctx.builder.CreateSExt(value, target);
+}
+
 IRValue* Compiler::visitBinary(BinaryExpr* bin) {
     // `{ at: [container, index] }` in an expression/interpolation context (e.g. `${ { at: [x, i] } }`)
     // is produced by the parser as a BinaryExpr op="at", not an AtExpr. Route it to element-access
@@ -1169,10 +1176,13 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
         if (lTy->isIntegerTy() && rTy->isIntegerTy()) {
             const uint32_t lBits = lTy->getIntegerBitWidth();
             const uint32_t rBits = rTy->getIntegerBitWidth();
+            // An i1 is a comparison result (true = 1), widened with ZExt.  SExt made
+            // true into -1, so `{ eq: [flag, { lt: [1, 2] }] }` compared the stored
+            // bool (i8 1) with i8 -1 and was always false (the_unknown, aiml v2.0.0.27).
             if (lBits < rBits) {
-                lhs = ctx.ir_gen->wrap(ctx.builder.CreateSExt(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs)), rTy));
+                lhs = ctx.ir_gen->wrap(widenInt(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(lhs)), rTy));
             } else {
-                rhs = ctx.ir_gen->wrap(ctx.builder.CreateSExt(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs)), lTy));
+                rhs = ctx.ir_gen->wrap(widenInt(ctx, static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs)), lTy));
             }
         } else if (lTy->isPointerTy() && rTy->isIntegerTy()) {
             rhs = ctx.ir_gen->wrap(ctx.builder.CreateIntToPtr(static_cast<llvm::Value*>(ctx.ir_gen->unwrap(rhs)), lTy));
@@ -1455,8 +1465,8 @@ IRValue* Compiler::visitBinary(BinaryExpr* bin) {
             if (rawLTy->isIntegerTy() && rawRTy->isIntegerTy()) {
                 const uint32_t lBits = rawLTy->getIntegerBitWidth();
                 const uint32_t rBits = rawRTy->getIntegerBitWidth();
-                if (lBits < rBits) { lv = ctx.builder.CreateSExt(lv, rawRTy); }
-                else { rv = ctx.builder.CreateSExt(rv, rawLTy); }
+                if (lBits < rBits) { lv = widenInt(ctx, lv, rawRTy); }
+                else { rv = widenInt(ctx, rv, rawLTy); }
             } else if (rawLTy->isPointerTy() && rawRTy->isIntegerTy()) {
                 rv = ctx.builder.CreateIntToPtr(rv, rawLTy);
             } else if (rawRTy->isPointerTy() && rawLTy->isIntegerTy()) {

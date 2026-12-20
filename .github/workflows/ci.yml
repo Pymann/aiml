@@ -179,8 +179,11 @@ jobs:
 
       - name: Build wasm32 runtime (aiml build -c exodus-wasm-runtime.json)
         # AIML: the compiler that runs the post_linkage hook; a seed from before F68-185
-        # does not name itself.
-        run: AIML="$SEED_AIML" "$SEED_AIML" build -c exodus-wasm-runtime.json -j "$(nproc)"
+        # does not name itself.  The build itself runs with the compiler just built, not
+        # with the seed: a seed before #175 does not resolve __exodus_cache in `sources`,
+        # so the yaml-cpp pattern matched nothing and the runtime came out without yaml-cpp
+        # (wasm-ld: undefined symbol YAML::LoadFile in the package check).
+        run: AIML="$SEED_AIML" ./out/aiml/aiml build -c exodus-wasm-runtime.json -j "$(nproc)"
 
       - name: Save pinned .deb cache
         if: steps.debcache.outputs.cache-hit != 'true'
