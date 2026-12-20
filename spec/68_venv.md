@@ -501,8 +501,9 @@ aiml build [-c <config.json>]… [--all]
   (cosmos `runtime/exodus-rt.json`).
 - **F68-81** **What is read**: `name`, `output_type` (`executable`, `shared_lib`, `static_lib`,
   `wasm`), `sources` (`.aiml` and C/C++ files and glob patterns of them — `**` matches any number
-  of directories, as in exodus; a pattern that matches nothing adds nothing, as in exodus, only a
-  path that is not there and a configuration left with no source at all are errors — and `.o`
+  of directories, as in exodus; a pattern that matches nothing adds nothing, as in exodus; a
+  path that is not there, a pattern in `__exodus_cache` that matches nothing and a configuration
+  left with no source at all are errors — and `.o`
   files taken as they are), `compiler.name`,
   `search_paths` (`-I`) and `defines` (`-D`) as exodus passed them, `linker.name` (default `cc`,
   `ar` for `static_lib`), `linker.flags`, `linker.libraries`, `linker.library_paths`,
@@ -540,7 +541,7 @@ aiml build [-c <config.json>]… [--all]
   `-T<script>` and `linker.map_file` `-Wl,-Map=<file>` after the flags.  The linker stays an external program — `g++`/`cc`, whatever `linker.name`
   says — and missing → exit 1, named.
 - **F68-85** **Placeholders** are those of F68-23 and `__exodus_cache` (F68-101), nothing else:
-  `$AIML_VENV`, then `$AIML`, in every compiler/linker name, flag, path and `env` value; `$ORIGIN`
+  `$AIML_VENV`, then `$AIML`, in every source, compiler/linker name, flag, path and `env` value; `$ORIGIN`
   reaches the linker as those seven characters.  An unresolvable placeholder ends the build naming `. <venv>/env`.  `env`
   is set for the compile and the link.
 - **F68-86** **No shell.**  Every command is run with its arguments as given (the `runProg` of
@@ -653,9 +654,10 @@ the build does itself, before anything is compiled — in the user's own cache, 
   name payload directories are written in the configuration (`exodus pkg install` put them
   there); the build adds no path of its own, and it resolves no `Depends:` — the configuration
   pins every package it needs, so two builds of one file fetch the same packages.
-- **F68-101** **`__exodus_cache`** in a compiler or linker name, a flag, a path or an `env` value
-  becomes the absolute `<cache>`, as exodus' `_expand_cache` did.  It may also name a file of a
-  git package (F68-107).
+- **F68-101** **`__exodus_cache`** in a source, a compiler or linker name, a flag, a path or an
+  `env` value becomes the absolute `<cache>`, as exodus' `_expand_cache` did.  It may also name a
+  file of a git package (F68-107): the packages are fetched before the sources are looked up.  The
+  object of such a source lies in `out/<name>/` under its absolute path.
 - **F68-102** **A colon in an rpath.**  Debian versions with an epoch put a `:` into a cache path
   (`…/libllvm18/amd64/1:18.1.3-1ubuntu1/…`), and `:` separates RUNPATH entries.  Such a
   `library_paths` entry gets the alias `<cache>/rpath/<its path below the cache, ':' written as

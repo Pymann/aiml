@@ -82,7 +82,10 @@
           then:
             - print: ["FAIL the package was built with emsdk ${pin}, the cache has ${version}"]
             - return: 1
-      - call: [io.write_file, "${work}/exit42.aiml", "- call: [sys.exit, 42]\n"]
+      # It reads YAML, so that the link also needs yaml-cpp, which the wasm32 runtime takes from a
+      # git package (v2.0.0.25 to v2.0.0.27 were published without it).
+      - decl: [program, string, "- decl: [doc, ptr<yaml_doc>, { call: [yaml.parse, 'n: 42'] }]\n- decl: [root, ptr<yaml_node>, { call: [yaml.root, doc] }]\n- decl: [node, ref<yaml_node>, { call: [yaml.get, root, 'n'] }]\n- decl: [text, string, { call: [yaml.scalar, node] }]\n- if: { condition: { eq: [text, '42'] }, then: [{ call: [sys.exit, 42] }] }\n"]
+      - call: [io.write_file, "${work}/exit42.aiml", program]
       - decl: [emit, list<string>, [aiml, "exit42.aiml", "--target", "wasm32", "--emit-main", "-o", "exit42.ll"]]
       - call: [run, "wasm32 code", emit, work, 0]
       - decl: [link, list<string>, [empp, "exit42.ll", "-o", "exit42.js", "-Llib/wasm32", "-laiml_wasm", "-fexceptions", "-sASYNCIFY=1", "-sALLOW_MEMORY_GROWTH=1", "-sENVIRONMENT=node"]]
