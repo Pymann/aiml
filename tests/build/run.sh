@@ -513,6 +513,25 @@ EOT
     out=$(inv "$G"); rc=$?
     check "setup_commands ran once, not again in the next build (F68-106)" \
       '[ $rc -eq 0 ] && [ "$(wc -l < "$VENV/__exodus_cache/git/gl/$SHA/setup.count")" -eq 1 ]'
+    # A package's own sources (aiml's wasm32 runtime takes yaml-cpp this way): fetched before
+    # they are looked up, compiled below out/, and a pattern that matches nothing is an error.
+    GS="$WORK/gitsrc"; mkdir -p "$GS" "$REPO/lib/deep"
+    printf 'int gitsrc(void) { return 34; }\n' > "$REPO/lib/deep/gitsrc.c"
+    (cd "$REPO" && git add . && git -c user.name=t -c user.email=t@t commit -qm two && git tag v2) || true
+    SHA2=$(git -C "$REPO" rev-parse HEAD)
+    printf 'int gitsrc(void);\nint main(void) { return gitsrc(); }\n' > "$GS/main.c"
+    sed -e "s|\"main.c\"|\"main.c\", \"__exodus_cache/git/gl2/current/lib/**/*.c\"|" -e 's/"name": "gl"/"name": "gl2"/' \
+        -e 's/"v1"/"v2"/' -e "s/$SHA/$SHA2/" -e 's/gitprobe/gitsrc/' "$G/exodus.json" > "$GS/exodus.json"
+    out=$(inv "$GS"); rc=$?
+    check "a git package's sources are compiled, in the first build already (F68-101)" \
+      '[ $rc -eq 0 ] && "$GS/gitsrc"; [ $? -eq 34 ]'
+    [ $rc -eq 0 ] || echo "$out" | tail -8
+    check "their objects lie in out/, not in the cache (F68-101)" \
+      '[ -n "$(find "$GS/out" -name gitsrc.o)" ] && [ -z "$(find "$VENV/__exodus_cache/git/gl2/" -name "*.o")" ]'
+    sed -i 's|/lib/\*\*/|/nichts/**/|' "$GS/exodus.json"
+    out=$(inv "$GS"); rc=$?
+    check "a pattern in the cache that matches nothing is an error, named (F68-81)" \
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "nichts/\*\*/\*.c.*matches nothing"'
     gcfg "1111111111111111111111111111111111111111"
     out=$(inv "$G"); rc=$?
     check "a pinned commit that does not exist ends the build, named (F68-105)" '[ $rc -ne 0 ] && echo "$out" | grep -q "1111111111"'

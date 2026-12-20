@@ -332,9 +332,14 @@ void globInto(const fs::path& base, const std::vector<std::string>& segs, size_t
 // Sources are paths, or glob patterns as exodus took them (relative to the working
 // directory, F68-80).  A pattern that matches nothing adds nothing, as in exodus
 // (F68-81); a path that is not there is an error.
-std::vector<std::string> resolveSources(const std::vector<std::string>& patterns) {
+// `__exodus_cache` at the start of one is the cache (F68-101); with `strict` (a build,
+// which has fetched the packages by then) a pattern in there has to match.
+bool namesCache(const std::string& source) { return source.find("__exodus_cache") != std::string::npos; }
+
+std::vector<std::string> resolveSources(const std::vector<std::string>& patterns, bool strict) {
     std::vector<std::string> out;
-    for (const std::string& p : patterns) {
+    for (const std::string& written : patterns) {
+        const std::string p = expand(written);
         if (p.find_first_of("*?[") == std::string::npos) {
             std::error_code ec;
             if (!fs::is_regular_file(p, ec)) { refuse("the source '" + p + "' is not there"); }
@@ -349,6 +354,10 @@ std::vector<std::string> resolveSources(const std::vector<std::string>& patterns
         }
         std::vector<std::string> found;
         globInto(p[0] == '/' ? fs::path("/") : fs::path(), segs, 0, found);
+        if (strict && found.empty() && namesCache(written)) {
+            refuse("the source pattern '" + written + "' matches nothing in " + cacheRoot().string() +
+                   " — is its package in git_packages or apt_packages? (spec/68 F68-81)");
+        }
         out.insert(out.end(), found.begin(), found.end());
     }
     std::sort(out.begin(), out.end());
@@ -362,6 +371,12 @@ struct Pin {
     std::string name;    // "aiml" for the compiler, else the dependency's name
     std::vector<std::pair<std::string, std::string>> ops;   // (eq|gt|ge|lt|le, version as written)
 };
+
+// F68-83: out/<name>/<src>; a source outside the working directory (a package's) lies under
+// its absolute path without the leading '/'.
+fs::path objectBase(const fs::path& dir, const std::string& src) {
+    return dir / fs::path(src).lexically_normal().relative_path();
+}
 
 bool isCSource(const std::string& ext) { return ext == ".c" || ext == ".cc" || ext == ".cpp" || ext == ".cxx"; }
 
@@ -625,7 +640,11 @@ YAML::Node loadMerged(const std::string& file, std::vector<std::string>& chain) 
 
 bool isAbstract(const YAML::Node& d) { return d["abstract"] && scalar(d["abstract"]) == "true"; }
 
-Config load(const std::string& file) {
+void fetchPackages(const Config& c);
+
+// `building`: the packages are fetched before the sources are looked up, since a source may
+// be a package's file (F68-101).
+Config load(const std::string& file, bool building = false) {
     std::vector<std::string> chain;
     YAML::Node d = loadMerged(file, chain);
     if (isAbstract(d)) {
@@ -684,7 +703,9 @@ Config load(const std::string& file) {
         }
     }
 
-    const std::vector<std::string> sourceList = resolveSources(strings(d["sources"]));
+    const std::vector<std::string> written = strings(d["sources"]);
+    if (building && std::any_of(written.begin(), written.end(), namesCache)) { fetchPackages(c); }
+    const std::vector<std::string> sourceList = resolveSources(written, building);
     for (const std::string& src : sourceList) {
         std::string ext = fs::path(src).extension().string();
         if (ext != ".aiml" && ext != ".o" && !isCSource(ext)) {
@@ -1316,7 +1337,7 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
     std::vector<Job> todo;
     std::error_code ec;
     for (const std::string& src : srcs) {
-        fs::path obj = dir / fs::path(src).lexically_normal().replace_extension(".o");
+        fs::path obj = objectBase(dir, src).replace_extension(".o");
         objects.push_back(obj.string());
         fs::create_directories(obj.parent_path(), ec);
         if (upToDate(src, obj, c)) { say("  " + src + " is up to date"); }
@@ -1405,7 +1426,7 @@ void runSchemaGen(const Config& c, const fs::path& dir, const fs::path& output,
 
 void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
     say("building " + file);
-    Config c = load(file);
+    Config c = load(file, true);
     checkPins(c);                                               // §7.5: warn at once, build on
     fetchPackages(c);                                           // §7.2, §7.3: before anything
     std::error_code ec;
@@ -1470,7 +1491,7 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
         if (aimlc.empty()) { refuse(file + ": .aiml sources need $AIML (spec/68 F68-21)"); }
         fs::create_directories(aimlDir, ec);
         for (const std::string& src : aimlSrcs) {
-            fs::path obj = aimlDir / fs::path(src).lexically_normal().replace_extension(wasm ? ".ll" : ".o");
+            fs::path obj = objectBase(aimlDir, src).replace_extension(wasm ? ".ll" : ".o");
             fs::create_directories(obj.parent_path(), ec);
             std::vector<std::string> cmd = {aimlc, fs::absolute(src).string(), "-o", obj.string()};
             if (wasm) {                                        // F68-88, as tools/run_wasm_test.sh
@@ -1634,7 +1655,7 @@ int32_t compileCommands(const std::vector<std::string>& configs, const std::stri
         fs::path dir = cwd / "out" / safeName(c.name);
         for (const std::string& src : c.sources) {
             if (!isCSource(fs::path(src).extension().string())) { continue; }   // clangd reads C/C++ only
-            fs::path obj = dir / fs::path(src).lexically_normal();
+            fs::path obj = objectBase(dir, src);
             obj.replace_extension(".o");
             std::vector<std::string> cmd = cCompileLine(c, src, obj);
             body += body.empty() ? "" : ",\n";
