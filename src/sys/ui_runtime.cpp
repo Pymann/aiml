@@ -407,9 +407,9 @@ static void push_quad_pts(float32_t x0, float32_t y0, float32_t x1, float32_t y1
     g_ui->cmds.back().count += 6;
 }
 
-/* Decode one UTF-8 codepoint (Latin-1 Supplement only — 2-byte sequences).
- * Duplicated inline from prefab_runtime.cpp so ui_runtime stays independent;
- * both callers loop over the SAME atlas layout (32..255 baked). */
+/* Decode one UTF-8 codepoint of up to 3 bytes (0 for anything longer or broken).
+ * Both callers loop over the SAME atlas layout (32..255 baked); of the code
+ * points beyond it only the bullet is drawn (push_bullet). */
 static uint32_t ui_decode_utf8_char(const char*& p) {
     const unsigned char b0 = static_cast<unsigned char>(*p++);
     if (b0 < 0x80) { return b0; }
@@ -419,11 +419,32 @@ static uint32_t ui_decode_utf8_char(const char*& p) {
         ++p;
         return (static_cast<uint32_t>((b0 & 0x1F)) << 6) | (b1 & 0x3F);
     }
-    if ((b0 & 0xF0) == 0xE0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } }
+    if ((b0 & 0xF0) == 0xE0) {
+        uint32_t cp = static_cast<uint32_t>(b0 & 0x0F);
+        for (int32_t i = 0; i < 2; ++i) {
+            if (*p == 0) { return 0; }
+            cp = (cp << 6) | (static_cast<unsigned char>(*p) & 0x3FU);
+            ++p;
+        }
+        return cp;
+    }
     else if ((b0 & 0xF8) == 0xF0) { if (*p != 0) { ++p; } if (*p != 0) { ++p; } if (*p != 0) { ++p; } } else {
         // No other case.
     }
     return 0;
+}
+
+/* The bullet of ui.password_input (U+2022) lies outside the baked range, so it
+ * is drawn as a filled circle instead of a glyph (F44-3-20). */
+static const uint32_t UI_BULLET = 0x2022U;
+
+static float32_t bullet_advance(const AimlUIFont* font) { return font->baked_size_px * 0.5F; }
+
+static void push_bullet(const AimlUIFont* font, float32_t x, float32_t baseline, uint32_t rgba) {
+    const float32_t d = font->baked_size_px * 0.36F;
+    const float32_t left = x + (bullet_advance(font) - d) * 0.5F;
+    const float32_t top = baseline - font->baked_size_px * 0.28F - d * 0.5F;
+    push_quad(left, top, d, d, 0, 0, 1, 1, rgba, g_ui->white_tex, 1, d * 0.5F);
 }
 
 static void push_text(AimlUIFont* font, const char* text,
@@ -449,6 +470,12 @@ static void push_text(AimlUIFont* font, const char* text,
             push_quad(x0, y0, x1-x0, y1-y0, u0, v0, u1, v1, rgba, font->atlas_tex,
                       0, 0.0F, 0.0F, 0, false);  /* use_sdf=false: no SDF for text glyphs */
             x += bc->xadvance;
+        } else if (cp == UI_BULLET) {
+            if (x + bullet_advance(font) > limit) { break; }
+            push_bullet(font, x, y, rgba);
+            x += bullet_advance(font);
+        } else {
+            // No glyph baked: skipped.
         }
     }
 }
@@ -459,7 +486,11 @@ static float32_t text_width(const AimlUIFont* font, const char* text) {
         float32_t w = 0;
         while (*text != 0) {
             const uint32_t cp = ui_decode_utf8_char(text);
-            if (cp >= 32 && cp < 256) { w += font->cdata[cp - 32].xadvance; }   // others have no glyph
+            if (cp >= 32 && cp < 256) { w += font->cdata[cp - 32].xadvance; }
+            else if (cp == UI_BULLET) { w += bullet_advance(font); }
+            else {
+                // No glyph baked: skipped.
+            }
         }
         ret_val = w;
     }
