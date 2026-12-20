@@ -10,17 +10,30 @@ clean machine, it says so.
 
 | Requirement | Version used | Note |
 | --- | --- | --- |
-| OS | Ubuntu 24.04 LTS, x86-64 | the only host the build is verified on |
-| C++ compiler | `g++` (C++17) | `compiler.flags` in `exodus.json` |
+| OS | Ubuntu 24.04 LTS (CI) or 26.04, x86-64 | the hosts the build is verified on |
+| C++ compiler | none from the host: g++ 13.3, binutils 2.42, glibc 2.39 of Ubuntu 24.04 | pinned in `apt_packages` like the libraries, see below |
+| `git`, `cc`, `make`, `perl` | from the host | only to build the git package OpenSSL from source once (section 3) |
 | `curl`, `sha256sum`, `tar` | from the base system | to fetch the seed compiler |
 | Seed compiler | an aiml release from v2.0.0.11 on | `aiml build` is the build tool, see below |
-| System libraries | 171 pinned apt packages | fetched by `aiml build` into `__exodus_cache/`, **no root required** |
+| Toolchain and system libraries | 216 pinned apt packages | fetched by `aiml build` into `<venv>/__exodus_cache/`, **no root required** |
 
 The dependency set is large: LLVM 18, yaml-cpp, OpenSSL, zlib/brotli/zstd/lz4/xz,
 libzip, Assimp, OpenGL/GLEW/GLFW, libpng, libwebp, OpenBLAS, X11/Xtst, libssh,
 OpenLDAP, GnuTLS, SASL, xmlsec1, libxml2/libxslt. Every entry is pinned by
 version **and** sha256 digest in the `apt_packages` array of `exodus.json`; see
 [THIRD_PARTY.md](THIRD_PARTY.md) for the licenses.
+
+**The C++ toolchain is pinned, too** (spec/68 F68-162). `exodus.json`,
+`exodus2.json` and `exodus-zim.json` name the compiler by its path in
+`__exodus_cache`, and take the C, C++, kernel and ICU headers, the start files,
+libstdc++ and glibc they link from the same cache; the host's g++ and `/usr/include`
+are not used, so the host's versions do not matter. gcc has `/usr/bin/…-as` and
+`…-ld` built in; `tools/toolchain/pinned-binutils.specs` points it at the pinned
+ones instead (`$AIML_BINUTILS`, set in the configs' `env`). What the pinned
+compiler still loads from the host is glibc, `libgmp.so.10`, `libz.so.1` and
+`libzstd.so.1`, which every Ubuntu has. When you move the toolchain to another
+version, change the pins and every path that contains the version together.
+`exodus-test.json` and `exodus-asan.json` still use the host's `g++`.
 
 macOS and Windows hosts are untested. `wasm32` is a supported *target*, not a
 supported host (section 6).
@@ -36,9 +49,14 @@ TAG=v2.0.0.13; P=aiml-$TAG-linux-x86_64
 curl -fsSLO https://github.com/Pymann/aiml/releases/download/$TAG/$P.tar.gz
 curl -fsSLO https://github.com/Pymann/aiml/releases/download/$TAG/$P.tar.gz.sha256
 sha256sum -c $P.tar.gz.sha256 && tar -xzf $P.tar.gz
-$P/bin/aiml venv ~/aiml-seed && cp --update=none $P/lib/*.so* ~/aiml-seed/lib/
+$P/bin/aiml venv create ~/aiml-seed && cp --update=none $P/lib/*.so* ~/aiml-seed/lib/
 . ~/aiml-seed/env                # puts the seed's `aiml` on PATH
 ```
+
+Only `aiml venv create <dir>` names a directory; every other `aiml venv`
+subcommand works on the active venv (`$AIML_VENV`, set by `. <venv>/env`;
+spec/68 F68-3). Releases before this change still take the directory first
+(`aiml venv ~/aiml-seed`, `aiml venv "$AIML_VENV" deps fetch …`).
 
 Any existing aiml venv works as a seed, too, as long as it is new enough.
 
@@ -46,15 +64,20 @@ Any existing aiml venv works as a seed, too, as long as it is new enough.
 
 `aiml build` fetches what a config pins by itself (mirror, then Launchpad, then
 kontor; spec/68 F68-100e) and builds the git packages (OpenSSL, emsdk) from
-source. To fetch ahead of a build, for example for an offline machine:
+source. `$KONTOR_TOKEN` goes only to kontor, never to the mirror or Launchpad
+(F68-63); aiml before 2026-12-19 also sent it to Launchpad, so rotate a token
+that was set during such a build. To fetch ahead of a build, for example for an offline machine:
 
 ```bash
-aiml venv "$AIML_VENV" deps fetch --config exodus.json --config exodus2.json
+aiml venv deps fetch --config exodus.json --config exodus2.json
 ```
 
 Each `.deb` is checked against its pinned sha256 and unpacked into
-`__exodus_cache/apt/<package>/<arch>/<version>/payload/` (or below
-`$EXODUS_CACHE`). Nothing is installed system-wide and no `sudo` is needed. The
+`<venv>/__exodus_cache/apt/<package>/<arch>/<version>/payload/` — exodus' cache
+lives in the venv, and only there (spec/68 F68-2): an aiml from a venv keeps both
+of its caches, `__exodus_cache/` and `__aiml_cache/`, in that venv, whatever
+directory it runs in, and `$EXODUS_CACHE`/`$AIML_CACHE` do not move them. A
+checkout therefore carries no cache of its own. Nothing is installed system-wide and no `sudo` is needed. The
 include and library search paths in `exodus.json` point into that cache, so the
 build is pinned to those exact payloads. The file names `exodus*.json` and
 `__exodus_cache` are kept from the former Python build tool; they are aiml's
@@ -106,7 +129,7 @@ after a failure, reporting one errorlevel per config. Two consequences:
   depend on `aiml` and `libaiml`.
 
 Incremental rebuilds are the normal case; `aiml build` invalidates objects against
-source and compiler mtimes itself. Do not delete `__aiml_cache/` by hand — that
+source and compiler mtimes itself. Do not delete `<venv>/__aiml_cache/` by hand — that
 only forces an unnecessary cold rebuild.
 
 ## 5. Run a program, run the tests

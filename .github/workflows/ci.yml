@@ -67,7 +67,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            g++ python3-venv dpkg-dev valgrind patchelf \
+            g++ python3-venv dpkg-dev valgrind \
             xvfb x11-utils libgl1-mesa-dri
           # xvfb + x11-utils: run_all_tests.sh asks xdpyinfo whether the display
           # is real before it runs a display test.  libgl1-mesa-dri gives that
@@ -154,6 +154,10 @@ jobs:
             echo "::warning::seed is release $tag -- a seed older than the null-pin fix (#48) cannot self-build"
           fi
           test -x "$seed/venv/bin/aiml"
+          # An aiml in a venv keeps its build cache there (spec/68 F68-2); the steps below and
+          # the Actions cache know the one of the checkout, so it is the same directory.
+          mkdir -p "$GITHUB_WORKSPACE/__exodus_cache"
+          ln -sfn "$GITHUB_WORKSPACE/__exodus_cache" "$seed/venv/__exodus_cache"
           echo "SEED_AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
           [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
           [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
@@ -174,7 +178,9 @@ jobs:
         run: ${SEED_AIML} build -c exodus-zim.json -j "$(nproc)"
 
       - name: Build wasm32 runtime (aiml build -c exodus-wasm-runtime.json)
-        run: ${SEED_AIML} build -c exodus-wasm-runtime.json -j "$(nproc)"
+        # AIML: the compiler that runs the post_linkage hook; a seed from before F68-185
+        # does not name itself.
+        run: AIML="$SEED_AIML" "$SEED_AIML" build -c exodus-wasm-runtime.json -j "$(nproc)"
 
       - name: Save pinned .deb cache
         if: steps.debcache.outputs.cache-hit != 'true'
@@ -257,7 +263,8 @@ jobs:
         id: package
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME}"; else v="git-${GITHUB_SHA::7}"; fi
-          REQUIRE_WASM=1 bash tools/ci/package_release.sh "$v" dist
+          out/aiml/aiml package --version "$v" -o "dist/aiml-$v-linux-x86_64.tar.gz"
+          out/aiml/aiml tools/ci/check_package.aiml -- "dist/aiml-$v-linux-x86_64.tar.gz"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
@@ -295,17 +302,6 @@ jobs:
           fi
           work="$(mktemp -d)"
           printf '%s\n' "$KONTOR_CA" > "$work/ca.crt"
-          mkdir -p "$work/venv"
-          # The release tarball carries one wrapper directory; the venv layout does
-          # not, so it is stripped (aiml spec/68 §1).
-          tar -xzf dist/aiml-*-linux-x86_64.tar.gz -C "$work/venv" --strip-components=1
-          # The venv marker of spec/68 §3 F68-20, so `. <venv>/env` works and
-          # `aiml venv <dir>` accepts the directory as a venv rather than refusing it.
-          printf '%s\n' "# aiml venv" > "$work/venv/env"
-          test -x "$work/venv/bin/aiml"
-          test -f "$work/venv/lib/libaiml.so"
-          tar -czf "$work/package.tar.gz" -C "$work/venv" bin lib env
-          summe=$(sha256sum "$work/package.tar.gz" | cut -d' ' -f1)
           # Keyed on the commit (what consumers pin); a v* tag also files it under
           # the tag name.  Same bytes, so kontor's content store keeps one blob; a
           # generic PUT replaces the pointer, so latest/ moves.
@@ -325,28 +321,15 @@ jobs:
               echo "tag $GITHUB_REF_NAME is not on master ($lage) -- not filed as latest/"
             fi
           fi
-          for key in "${keys[@]}"; do
-            ziel="$KONTOR_URL/generic/aiml/${key}/aiml-x86_64-linux.tar.gz"
-            # No `curl -k`: without certificate checking a man in the middle could
-            # take the write token.
-            curl --silent --show-error --fail-with-body --max-time 1800 \
-                 --cacert "$work/ca.crt" \
-                 -H "Authorization: Bearer $KONTOR_TOKEN" \
-                 -H "X-Checksum-Sha256: $summe" \
-                 -X PUT -T "$work/package.tar.gz" "$ziel"
-            echo "stored: generic/aiml/${key}/ ($(stat -c%s "$work/package.tar.gz") B)"
-          done
-          # The same venv as an OCI image with two layers (spec/68 §11, F68-150):
-          # `libs`, the bundled third-party libraries (LLVM, ICU, ...; ~73 MB, they
-          # change with a pin, not with a commit), and `aiml`, everything else.  The
-          # layers are reproducible and the venv asks kontor with HEAD before each blob,
-          # so a release whose libraries did not change sends only the `aiml` layer.
-          # The compiler just built does it.  The generic file above stays until every
-          # consumer reads the image (cosmos first, `aiml venv update --kontor` too).
-          oci_tags=()
-          for key in "${keys[@]}"; do oci_tags+=(--tag "$key"); done
-          KONTOR_TOKEN="$KONTOR_TOKEN" AIML_WSS_CA="$work/ca.crt" \
-            "$work/venv/bin/aiml" venv "$work/venv" publish --oci --kontor "$KONTOR_URL" "${oci_tags[@]}"
+          # `aiml package publish` (spec/68 F68-175) stores it twice: as an OCI image in two
+          # layers (§11: the bundled libraries, and aiml itself) and as the generic tar.gz in
+          # the form of a venv, which stays until every consumer reads the image.  The
+          # compiler just built does it, checks the certificate, and sends a checksum.
+          # --overwrite: a run that is repeated files the same tag again.
+          tags=()
+          for key in "${keys[@]}"; do tags+=(--tag "$key"); done
+          AIML_WSS_CA="$work/ca.crt" out/aiml/aiml package publish dist/aiml-*-linux-x86_64.tar.gz \
+            --kontor "$KONTOR_URL" "${tags[@]}" --overwrite
           rm -rf "$work"
 
       - name: Release

@@ -20,19 +20,39 @@ out again (`ufo layer apply`), so a venv is built once and then only moved aroun
   lib/aiml/<package>/…           installed packages, one directory each
   lib/aiml/aiml.assets.json      the asset packages `asset install` placed (§9)
   lib/aiml/aiml.release.json     the release `update` placed (§10; only once updated)
-  assets/<name>/…                asset packages, one directory each, the venv's asset root (§9)
+  assets/<project>/…             asset packages, one directory per project (§9)
+  lib/aiml/aiml.services/        the services of the installed tools, a file each (§16)
   env                            the environment, for `. <venv>/env`
+  kontor.env                     the kontor this venv belongs to, and its token (§3.1; by hand)
+  __aiml_cache/                  the venv's object cache (F68-2; made on first use)
+  __exodus_cache/                the venv's build cache: apt and git packages (F68-2)
 ```
 
 - **F68-1** `bin/aiml` has `RUNPATH $ORIGIN/../lib`, `lib/libaiml.so` has `RUNPATH $ORIGIN`.
   A library placed into `lib/` (the load chain of cosmos doc/spec/94 §5) is found from both
   without `LD_LIBRARY_PATH` and without `ldconfig`.  The system directories the build adds stay
   behind `$ORIGIN`, so a library in the venv wins over a system copy.
-- **F68-2** A venv holds **no cache**.  The object cache stays where `AIML_CACHE` points, else
-  `./__aiml_cache` (spec/29_2 §12).  A layer then contains exactly what was installed, and two
-  builds of the same sources give the same layer.
+- **F68-2** **A venv keeps both caches, and only there** (decided 2026-12-19).  An aiml that
+  lies in a venv (`<venv>/bin/aiml`, or a program loading `<venv>/lib/libaiml.so`) uses
+  `<venv>/__aiml_cache` as its object cache (spec/29_2 §12) and `<venv>/__exodus_cache` as its
+  build cache (§7.2, §7.3), whatever directory it runs in; `AIML_CACHE` and `EXODUS_CACHE` do
+  not move them, and no project or working directory gets a cache of its own.  `aiml venv <verb>`
+  (F68-3) works in the caches of the venv it works on, whichever aiml runs it.  An aiml outside
+  a venv (a build tree) keeps the old rule: `$AIML_CACHE`, else `./__aiml_cache`; `$EXODUS_CACHE`,
+  else the active venv's `$AIML_VENV/__exodus_cache`, else `./__exodus_cache`.  The caches are
+  this machine's: they are **not** part of a layer — §11 leaves both out of the image — so two
+  builds of the same sources still give the same layer.
+- **F68-3** **Only `create` names a directory** (decided 2026-12-19).  `aiml venv create <dir>`
+  (§2) makes or refreshes a venv; every other subcommand — `install`, `publish`, `list`,
+  `remove`, `asset`, `deps`, `cdb`, `update`, `activate`, `service` — works on the **active venv**: `$AIML_VENV` (set by
+  `. <venv>/env`, F68-20), else the venv the running aiml lies in.  An `AIML_VENV` that is no
+  venv, or no active venv at all → exit 1, and the message names `. <venv>/env` and
+  `aiml venv create <dir>`.  An unknown first word is refused, not taken as a directory:
+  `aiml venv asset` with no venv used to create a venv called `asset`.
 
-## 2. Creating and updating: `aiml venv <dir> [--runtime <libaiml.so>]`
+## 2. Creating and updating: `aiml venv create <dir> [--runtime <libaiml.so>]`
+
+`--runtime` belongs to `create` only; another subcommand with it is refused.
 
 - **F68-10** Creates `<dir>` (and its parents) with the layout of §1: copies the running
   compiler to `bin/aiml` and the runtime to `lib/libaiml.so`, creates `lib/aiml/` with an empty
@@ -43,12 +63,12 @@ out again (`ufo layer apply`), so a venv is built once and then only moved aroun
   of the running binary.  None found → exit 1, and the message names `--runtime`.
 - **F68-12** Every file is written to `<name>.tmp.<pid>` and renamed into place, so a compiler
   that is running from the venv while it is updated keeps its old image.  A source that **is**
-  the target (`<venv>/bin/aiml venv <venv>`) is left alone.
+  the target (`<venv>/bin/aiml venv create <venv>`) is left alone.
 - **F68-13** `<dir>` must be missing, empty or a venv already (it has an `env` whose first line
-  is the venv marker of §3).  Anything else → exit 1, nothing written — `aiml venv /usr` must not
+  is the venv marker of §3).  Anything else → exit 1, nothing written — `aiml venv create /usr` must not
   scatter files into a system directory.
 - **F68-14** Running it again is the update: new compiler and runtime, the same packages, the
-  table kept.  Running it from a moved venv for its new place (`<new>/bin/aiml venv <new>`) only
+  table kept.  Running it from a moved venv for its new place (`<new>/bin/aiml venv create <new>`) only
   rewrites `env`; the binaries are relocatable by F68-1.
 
 ## 3. `env`
@@ -89,6 +109,51 @@ export PATH='/opt/aiml/bin'"${PATH:+:$PATH}"
   against whatever the host happens to have.  A project that writes a path into somebody's build
   tree instead (`../aiml/out/aiml/aiml`) keeps working; it just only builds where that tree is.
 
+### 3.1 `kontor.env` (decided 2026-12-19)
+
+```sh
+KONTOR_URL=https://kontor.example:8443
+KONTOR_TOKEN=…
+KONTOR_CA=kontor-ca.pem
+```
+
+- **F68-180** A venv may hold one `kontor.env` at its root, written by hand: the kontor it gets its
+  things from.  `NAME=value` lines; `export`, quotes and `#` lines are allowed, so a shell can
+  source the file too.  `KONTOR_URL` is required, `KONTOR_TOKEN` and `KONTOR_CA` (a certificate
+  file; relative: in the venv) are not.  aiml **reads** the file and runs nothing in it.
+- **F68-181** **Where there is one, only it counts.**  Every command of the venv that talks to
+  kontor takes address and token from it; `--kontor <url>` becomes unnecessary, and another address
+  on the command line is ignored with a line saying so, like `$KONTOR_TOKEN` of the environment.
+  Without the file everything is as before: `--kontor`, `$KONTOR_TOKEN`, `$AIML_WSS_CA`.  A
+  `kontor.env` that cannot be read or has no `KONTOR_URL` ends the command — going on with
+  another kontor would be the one thing the file is there to prevent.  `update` without
+  `--github` takes the newest release of the venv's major from this kontor (its registry lists the
+  versions, `GET /v2/aiml/tags/list`).
+- **F68-182** **The token stays where it is.**  A `kontor.env` others can read gets a warning
+  (`chmod 600`).  Its token goes to that kontor alone (F68-63), is printed nowhere and is not
+  passed on to a program aiml starts.  The file never leaves the venv: `publish --oci` (§11) leaves
+  it out — with every file at the venv's root whose name contains `kontor.env`, such as an
+  editor's `kontor.env~` — a package (§15) that holds one is not sent, `update` and `create` do
+  not touch it.
+
+### 3.2 aiml and its own environment (decided 2026-12-19)
+
+- **F68-185** **`<venv>/bin/aiml` needs no loaded `env`.**  An aiml that lies in a venv sets
+  `AIML_VENV`, `AIML` and `PATH` for itself and everything it starts, as `. <venv>/env` would,
+  before it does anything else: `/opt/venv/bin/aiml build` in a script, a service or a CI step
+  links against `/opt/venv`, and its hooks and entrypoints (spec/75) find that aiml.  Its own venv
+  wins over another active one, all three variables together: half of each would link one venv's
+  library with the other's compiler.  What a command works **on** is unchanged: `aiml venv <verb>`
+  takes the venv `$AIML_VENV` named when it was called (F68-3).  An aiml outside a venv changes
+  nothing.
+- **F68-186** **`aiml venv activate`** starts `$SHELL` (else `/bin/sh`) with these three variables
+  and everything else as it was — directory, variables, terminal.  `exit` leaves it.  It is the
+  one line for a person who does not want to think about `.`; `. <venv>/env` stays and is what a
+  script or a CI job uses, since a new shell would not end there.  In a shell that `activate`
+  started for the same venv it says so and starts no second one.
+
+Tests: `tests/venv/run.sh` (§3.2), `tests/package/run.sh` (§3.1).
+
 ## 4. Packages of a venv
 
 - **F68-30** The venv's table is the **last** in the lookup order of spec/21 §3.1: after a
@@ -105,7 +170,7 @@ export PATH='/opt/aiml/bin'"${PATH:+:$PATH}"
 
 ## 5. As a layer
 
-- **F68-40** A cosmos stage that creates the venv in the root (`aiml venv /opt/aiml`) is the
+- **F68-40** A cosmos stage that creates the venv in the root (`aiml venv create /opt/aiml`) is the
   stage whose upper directory becomes the venv layer; `push:` cuts after it.  Nothing outside
   `/opt/aiml` is needed: no symlink to a host path, no `/etc/ld.so.conf.d` entry.
 - **F68-41** `ufo layer apply <dir> <layer>` gives the venv back under `<dir>/opt/aiml`;
@@ -113,23 +178,28 @@ export PATH='/opt/aiml/bin'"${PATH:+:$PATH}"
 
 Tests: `tests/venv/run.sh` (layout, RUNPATHs, `env` and `AIML`/`PATH`, a JIT run from `PATH`,
 an AOT program in `bin/` against the venv's runtime, the venv's package table and its precedence,
-refusing a foreign directory, update from inside the venv, a moved venv).
+refusing a foreign directory, update from inside the venv, a moved venv; F68-3: no active venv,
+the old `aiml venv <dir>` form and a bad `AIML_VENV` refused, `AIML_VENV` and the venv's own aiml
+naming the venv; F68-2: the venv's aiml caches in the venv only, installs, kontor fetches and
+updates in `<venv>/__aiml_cache`).  `tests/build/run.sh` checks exodus' cache in
+`<venv>/__exodus_cache` and none in the project; `tests/venv_deps/run.sh` the same for
+`deps fetch` without `--cache`.
 
-## 6. Installing tools — `aiml venv <dir> install <name> <source>`
+## 6. Installing tools — `aiml venv install <name> <source>`
 
 §1–§5 give a venv the compiler, the runtime and importable packages.  §6 adds the **tools** that
 are written in aiml and built with it — cosmos, kontor, ufo — so that a machine with a venv has
 them without anybody cloning a repository by hand.
 
 ```
-aiml venv <dir> install <name> --git <url> [--ref <tag|branch|commit>]
-aiml venv <dir> install <name> --path <dir>
-aiml venv <dir> install <name> --kontor <url> [--version <v>]      (§6.1)
-aiml venv <dir> install --all --kontor <url>                       (§6.1, F68-66)
-aiml venv <dir> install --all --path <dir>                         (F68-68)
-aiml venv <dir> publish [<name>] [--path <dir>] --kontor <url> [--overwrite]   (§6.3)
-aiml venv <dir> list
-aiml venv <dir> remove <name>
+aiml venv install <name> --git <url> [--ref <tag|branch|commit>]
+aiml venv install <name> --path <dir>
+aiml venv install <name> --kontor <url> [--version <v>]      (§6.1)
+aiml venv install --all --kontor <url>                       (§6.1, F68-66)
+aiml venv install --all --path <dir>                         (F68-68)
+aiml venv publish [<name>] [--path <dir>] --kontor <url> [--overwrite]   (§6.3)
+aiml venv list
+aiml venv remove <name>
 ```
 
 - **F68-50** **Sources.**  `--git` is the normal one: the ref is resolved to a commit with
@@ -140,10 +210,10 @@ aiml venv <dir> remove <name>
 - **F68-51** The fetcher is `git` from `PATH`.  Missing → exit 1, and the message names it.  ufo
   is the git client of this ecosystem, but a venv must be able to install **ufo itself**, so the
   first fetch cannot depend on it; `--vcs ufo` (later) chooses the venv's own `bin/ufo` instead.
-- **F68-52** **Nothing is fetched or built inside the venv** (F68-2): the clone and the build live
-  under `$AIML_CACHE/venv_tools/<name>/<commit>/`, else `./__aiml_cache/venv_tools/…`.  A
-  directory that already holds that commit is reused, so a second install does not clone again.
-  The venv receives **results only** — it stays what §5 can cut as a layer.
+- **F68-52** **Fetched and built in the venv's cache only** (F68-2): the clone and the build live
+  under `<venv>/__aiml_cache/venv_tools/<name>/<commit>/`.  A directory that already holds that
+  commit is reused, so a second install does not clone again.  The venv's layout (`bin/`, `lib/`,
+  `assets/`) receives **results only** — it stays what §5 can cut as a layer, the caches left out.
 - **F68-53** **The build is the tool's own.**  In the fetched tree, `install` runs the venv's own
   `aiml build --all` (§7) — no exodus, no Python (decided 2026-11-25) — with `AIML_VENV`, `AIML`
   and `PATH` pointing at the **target venv**: a tool is built by the compiler it will live next
@@ -196,20 +266,31 @@ aiml venv <dir> remove <name>
   ]
   ```
 
-  `from` is a **file** relative to the repository root, as the build leaves it (like `programs`);
-  no globs, no directories — every placed file is named, so the record (F68-56) is exactly the
-  list in the manifest.  `to` is a path relative to the venv: ending in `/` it is a directory and
-  the file keeps its name, otherwise it is the file's full name.  `to` must stay inside the venv
-  and outside what the venv itself owns: no absolute path, no `..`, not `env`, not under `bin/`,
-  `lib/` or `assets/` (those are F68-54's, F68-58a's and §9's).  Two entries with the same
-  target, or a target that another install placed or that the venv has without a record, end the
-  install before anything is placed.  The file is copied with the rename of F68-12, `0755` if the
-  source is executable by its owner, else `0644`; missing directories are created.  The placed
-  paths go into the record (F68-56), so `remove` deletes them — and the directories that became
-  empty by it, up to the venv root — and an update (F68-57) replaces them.  `files` alone is
-  enough for an install (a tool may be only data); without programs or libraries the build runs only
-  when `configs` names what makes the files — static data needs none.  F68-55's RUNPATH check and
-  F68-58a's `ldd` do not apply.
+  `from` is relative to the repository root, as the build leaves it (like `programs`): a file, a
+  directory — everything in it, with its subdirectories — or a pattern with `*`, `?`, `**`
+  (the rules of `sources`, §7).  `to` is relative to the venv.  For a file it is a directory when
+  it ends in `/`, otherwise the file's full name; for a directory or a pattern it is always a
+  directory, and a pattern keeps the directories from its first wildcard on: `web/**/*.js` with
+  `to: share/x` puts `web/a/b.js` at `share/x/a/b.js`.  Without `to` the path in the venv is the
+  path in the repository.  A `from` outside the repository, or one that finds no file, ends the
+  install before anything is placed; so do two entries that meet at one target.
+
+  **Where a file may go is open; what is there stays** (decided 2026-12-19).  `to` may name any
+  place in the venv, `bin/` and `lib/` included — it must be relative, without `..`, and neither
+  `env` nor `kontor.env`.  A file that is in the venv already is **never overwritten**, whoever it
+  belongs to: with the same sha256 nothing needs saying, with another the install goes on and
+  warns, naming the file and the install that placed it.  Two installs that bring the same file
+  share it; it goes when the last of them is removed.  The files an earlier install **of the same
+  name** placed are its own and are replaced (F68-57).  The name `aiml` cannot be installed: the
+  venv's own compiler changes with `aiml venv update` (§10).
+
+  A file is copied with the rename of F68-12, `0755` if the source is executable by its owner,
+  else `0644`; missing directories are created.  Every placed file goes into the record (F68-56),
+  one by one, so `remove` deletes exactly those — and the directories that became empty by it, up
+  to the venv's own — and an update replaces them.  `files` alone is enough for an install (a tool
+  may be only data); without programs or libraries the build runs only when `configs` names what
+  makes the files — static data needs none.  F68-55's RUNPATH check and F68-58a's `ldd` do not
+  apply.
 - **F68-55** **The copies are relocatable.**  A program placed in `bin/` gets
   `RUNPATH $ORIGIN/../lib`, a library in `lib/` gets `RUNPATH $ORIGIN` — as F68-1 does for the
   compiler, and for the same reason: `. <venv>/env` is for people, a binary must run without it.
@@ -236,7 +317,7 @@ aiml venv <dir> remove <name>
   library **loads from that cache** into `<venv>/lib/` (F68-58a).
 - **F68-58a** **Which libraries.**  After the build, the install asks the loader which libraries
   each placed program and library resolves (`ldd`), and copies those whose path lies inside the
-  build cache (`$EXODUS_CACHE`, else the tree's `__exodus_cache`) into `<venv>/lib/` under the name
+  build cache (`<venv>/__exodus_cache`, F68-2) into `<venv>/lib/` under the name
   the program asks for (its SONAME), the real file, not the link.  A library the loader finds
   in the system stays the system's.  The loader and libc (`ld-linux*`, `libc.so.6`, `libm`,
   `libpthread`, `libdl`, `librt`) are never copied: they belong to the system's loader, and a libc
@@ -268,8 +349,8 @@ toolbox: the venv, and a URL.
   gives its own dependency graph, so nobody has to keep a list of versions by hand.
 - **F68-62** **The fetch is the runtime's own HTTP client**, not a second one and not an external
   program: `GET <url>/exodus/<name>/<version>/exodus.json`, then the `package` blob streamed into
-  `$AIML_CACHE/venv_tools/<name>/kontor-<version>/package.tar.gz` (F68-52 — nothing lands in the
-  venv).  The manifest is asked for because it says whether that version is there at all; what it
+  `<venv>/__aiml_cache/venv_tools/<name>/kontor-<version>/package.tar.gz` (F68-52 — the venv's
+  cache, not its layout).  The manifest is asked for because it says whether that version is there at all; what it
   contains is not read here — what gets built is the archive, and what gets installed is said by
   the archive's `aiml.tool.json` (F68-54).  kontor keeps whatever the publisher PUT under that
   name, and for a repository with many configurations and no `exodus.json` (cosmos) that is its
@@ -281,7 +362,10 @@ toolbox: the venv, and a URL.
   sets `auth.anonymous: none` (decided 2026-11-26: this stays the instance's configuration, not a
   default of kontor or of `install`).  Where a token is needed, `$KONTOR_TOKEN` becomes an
   `Authorization: Bearer …` header — set in the request, never as an argument, because arguments
-  are readable in `/proc` for anyone on the machine.
+  are readable in `/proc` for anyone on the machine.  The token goes **only to kontor**: a request to any other host — the apt mirror, Launchpad
+  (F68-100a, F68-156), GitHub (§10), `AIML_DEB_URL` — carries none, and a redirect away from
+  kontor's origin drops it (spec/32_2 §2.3a).  Until 2026-12-19 `aiml build` sent it along with
+  its Launchpad fetches; a token that was set during such a build should be rotated.
 - **F68-64** **From there it is §6.**  The unpacked tree needs its `aiml.tool.json` like any other
   (F68-54), is built with `configs` or `--all` (F68-53), and places the same files in the same
   places.  A kontor install and a git install of the same version differ in where the tree came
@@ -334,14 +418,14 @@ kontor: a version named and a version found through the graph, the digest in the
 no-op on the same digest, `--all` with a project that is no tool, a 404 and an archive with two
 top-level entries.
 
-### 6.3 Publishing to kontor — `aiml venv <dir> publish` (decided 2026-11-25)
+### 6.3 Publishing to kontor — `aiml venv publish` (decided 2026-11-25)
 
 The way into kontor for what §6.1 takes out of it.  Before, a tool went there through a script of
 its own repository (ufo `scripts/publish.sh`, cosmos `tools/kontor_publish.sh`); every aiml tool
 can now be published the same way, from the venv it is built with, without a script in between.
 
 ```
-KONTOR_TOKEN=… aiml venv <dir> publish [<name>] [--path <repo>] --kontor <url> [--overwrite]
+KONTOR_TOKEN=… aiml venv publish [<name>] [--path <repo>] --kontor <url> [--overwrite]
 ```
 
 - **F68-70** **The repository says what it is**, in the same `aiml.tool.json` as for `install`
@@ -359,8 +443,8 @@ KONTOR_TOKEN=… aiml venv <dir> publish [<name>] [--path <repo>] --kontor <url>
   replaced (F68-73) and must be something one can name afterwards.  `aiml.tool.json` and the
   manifest must be tracked.  The archive unpacks to **exactly one directory** `<name>-<version>/`
   (F68-62) and is **reproducible** — sorted, mtime 0, owner 0:0, `gzip -n` — so the same commit
-  gives the same digest on every machine.  It is staged under `$AIML_CACHE/venv_publish/`, never in
-  the venv (F68-52).  `git`, `tar` and `gzip` come from `PATH`; missing → exit 1, named.
+  gives the same digest on every machine.  It is staged under `<venv>/__aiml_cache/venv_publish/`,
+  never in the venv's layout (F68-52).  `git`, `tar` and `gzip` come from `PATH`; missing → exit 1, named.
 - **F68-73** **A published version is not overwritten.**  Before anything is sent, `publish` asks
   for `…/package`; `200` ends it („already in kontor — raise the version").  kontor enforces the
   same on its side: once a version's package is there, a PUT of its manifest or package is `409`
@@ -528,8 +612,9 @@ the build does itself, before anything is compiled — in the user's own cache, 
 
 - **F68-100** **The cache is exodus'.**  An entry `{ "name", "version", "arch", "digest",
   "required" }` is a `.deb` at `<cache>/apt/<name>/<arch>/<version>/_download/` and its unpacked
-  content at `…/payload/`.  `<cache>` is `$EXODUS_CACHE`, else `<working directory>/__exodus_cache`
-  — the directory exodus fills, so either tool uses what the other fetched.  A package whose
+  content at `…/payload/`.  `<cache>` is `<venv>/__exodus_cache` for an aiml in a venv (F68-2),
+  else `$EXODUS_CACHE`, else the active venv's `$AIML_VENV/__exodus_cache`, else `<working
+  directory>/__exodus_cache` — the layout exodus fills, so either tool uses what the other fetched.  A package whose
   `payload/` exists next to a `.deb` with the pinned digest is used as it is, nothing is fetched.
 - **F68-100a** **Fetching** (every package not present, before the `pre_compilation` hook):
   `apt-get download <name>:<arch>=<version>` in `_download/` where `apt-get` is on `PATH` — it reads
@@ -554,8 +639,8 @@ the build does itself, before anything is compiled — in the user's own cache, 
   newer snapshot supersedes it.  So after the mirror and the archive, and only for a pin that
   carries a `digest`, the build asks kontor's generic store at `generic/apt/<name>/<arch>/<sha256>.deb`
   when `AIML_KONTOR_URL` (or `KONTOR_URL`) is set: a release once fetched the `.deb` from upstream
-  and seeded kontor with it, a durable copy every later build can read.  The download carries
-  `KONTOR_TOKEN` and verifies kontor's CA (`AIML_WSS_CA`); the sha256 the key names is the pin's
+  and seeded kontor with it, a durable copy every later build can read.  This download — and no
+  other of the build — carries `KONTOR_TOKEN` (F68-63) and verifies kontor's CA (`AIML_WSS_CA`); the sha256 the key names is the pin's
   own digest, so a wrong blob cannot pass F68-100b.  This is what lets `aiml build` provision a
   frozen toolchain with no exodus and no apt.llvm.org.
 - **F68-100d** **Links across packages.**  A `-dev` package's `libfoo.so → libfoo.so.1` points into
@@ -580,7 +665,7 @@ the build does itself, before anything is compiled — in the user's own cache, 
   made absolute.  `aiml venv` fills a venv's `lib/` by resolving the binary's RUNPATH with `ldd`,
   and a tool run from any directory but the checkout cannot resolve a relative `__exodus_cache/…`
   entry: the library would be silently left out of the venv and the venv's aiml would fail to load
-  it.  (The release bundle is independent of this: `package_release` re-points every rpath to
+  it.  (The release bundle is independent of this: `aiml package` re-points every rpath to
   `$ORIGIN`.)
 
 ### 7.3 git packages — `git_packages` (decided 2026-11-26)
@@ -646,6 +731,21 @@ directory of tools (one without `aiml.tool.json` skipped), and a tool whose libr
 apt package: the library lands in `<venv>/lib/`, the program runs with the cache deleted, and
 `remove` takes the library out again.
 
+- **F68-162** **aiml's own toolchain is pinned** (decided 2026-12-19).  `compiler.name` and
+  `linker.name` may name a compiler out of an apt package (F68-101), and the configurations the
+  release is built from (`exodus.json`, `exodus2.json`, `exodus-zim.json`) do: g++ 13, binutils,
+  glibc, libstdc++ and the kernel headers of Ubuntu 24.04 are `apt_packages` entries with version
+  and digest.  The compile line gets the headers by `--sysroot` and `-isystem`, the link line the
+  start files by `-B` and the C and C++ libraries by name (`-nodefaultlibs`, `-Wl,-nostdlib`), so
+  neither reads the host's `/usr/include` or `/usr/lib`.  The directories of the pinned glibc,
+  libstdc++ and libgcc are `-L` flags, **not** `library_paths`: those become rpath entries, and a
+  program must load the glibc of the machine it runs on.  gcc's built-in `/usr/bin` paths of `as`
+  and `ld` are replaced by `tools/toolchain/pinned-binutils.specs`, which reads `$AIML_BINUTILS`
+  from the configuration's `env`; that `env` also carries the `LD_LIBRARY_PATH` of the compiler's
+  own libraries.  It cannot hold a directory with `:` in it, so libgmp, libz and libzstd, whose
+  versions have an epoch or which every Ubuntu has, come from the host.  Git packages (F68-106)
+  are still built with the host's `cc`.
+
 ### 7.5 Version pins — `compiler.version` and `dependencies[].version` (decided 2026-11-26)
 
 A tool is built against one aiml and works next to certain versions of its neighbours (ufo,
@@ -704,7 +804,7 @@ not after an hour of compiling.
   failure — the pin may be stale, and a tool that builds and passes its tests against a newer aiml
   is information, not breakage.  What a host does with the line is the host's: cosmos marks the
   step magenta (spec/62 F62-47).  A dependency is checked against the version installed in the
-  active venv (`aiml venv <dir> list`); one that is not installed is a mismatch with that reason.
+  active venv (`aiml venv list`); one that is not installed is a mismatch with that reason.
 - **F68-119** **exodus reads the same keys.**  exodus' model accepts `compiler.version` and a range
   as `Dependency.version`, with the rules of F68-115 and F68-116, and warns the same way.  Two readers
   of one format must not disagree on what a pin means.
@@ -768,14 +868,14 @@ aiml-<version>-linux-x86_64/
   the native smoke test.
 - **F68-139** *(2026-11-29)* **Libraries that come with the compiler.**  Every directory
   `lib/<name>/` of the aiml repository (today `lib/ui_test/`, spec/44_9 §6.1) is packaged into the
-  release as `lib/aiml-builtin/<name>/` (`tools/ci/package_release.sh`).  `aiml venv <dir>` copies
+  release as `lib/aiml-builtin/<name>/` (`files` in aiml's own `aiml.tool.json`, §15).  `aiml venv create <dir>` copies
   the `aiml-builtin/` next to the runtime it takes into `<dir>/lib/aiml-builtin/` and enters each
   library in the venv's table as `<name>` with the path `../aiml-builtin/<name>` and the release's
   version — so a program built with the venv writes `- import: "@ui_test/ui_test.aiml"`.
   `aiml venv update` (§10) replaces them with the new release's.  An entry of that name that
   points elsewhere (a tool installed under it, F68-54) is left alone.  A runtime without
   `aiml-builtin/` (a build tree) brings none; there the file is imported by its path.
-- **F68-94** `aiml venv <dir>` copies `lib/wasm32/` along when the runtime it takes has a
+- **F68-94** `aiml venv create <dir>` copies `lib/wasm32/` along when the runtime it takes has a
   `wasm32/` directory next to it (the release layout and a venv made from a venv), so
   `$AIML_VENV/lib/wasm32` is where a project finds it.  Without one, nothing is copied and
   nothing fails: a venv for native tools does not need it.
@@ -784,24 +884,24 @@ Tests: packaging itself (F68-90, F68-91, F68-93) in CI; `tests/venv/run.sh` for 
 release-shaped directory with `lib/wasm32/` gives a venv with the same two files, one without it
 gives a venv without `lib/wasm32/`.
 
-## 9. Asset packages — `aiml venv <dir> asset …` (decided 2026-11-26)
+## 9. Asset packages — `aiml venv asset …` (decided 2026-11-26)
 
 Assets (spec/44_7) that a project does not keep in its own repository — a texture set, a sound
 bank, a font family — come into a venv as **asset packages**: blobs in kontor's generic store,
 fetched by name and version like a tool (§6.1), and found by every compile and every run of the
-venv's compiler without a line in the project's configuration.
+project they are named after, without a line in its configuration.
 
 ```
-aiml venv <dir> asset install <name> --kontor <url> --version <v>
-aiml venv <dir> asset install <name> --path <archive.tar.gz>
-aiml venv <dir> asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]
-aiml venv <dir> asset list
-aiml venv <dir> asset remove <name>
+aiml venv asset install <name> --kontor <url> --version <v>
+aiml venv asset install <name> --path <archive.tar.gz>
+aiml venv asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]
+aiml venv asset list
+aiml venv asset remove <name>
 ```
 
 ```
-<venv>/assets/                   the one asset root of the venv (F68-121)
-  <name>/…                       one directory per asset package, as its archive has it
+<venv>/assets/<name>/…           one directory per asset package, as its archive has it: the asset
+                                 root of the project <name>, and of no other (F68-121)
 <venv>/lib/aiml/aiml.assets.json what `asset install` placed, and where it came from (F68-126)
 ```
 
@@ -811,15 +911,20 @@ aiml venv <dir> asset remove <name>
   archive's root **is** the package: `icons/hammer.png` in the archive is
   `<venv>/assets/<name>/icons/hammer.png` (no wrapper directory, unlike F68-62).  It holds
   directories and regular files of the kinds of spec/44_7 and nothing else.
-- **F68-121** **One root, one directory per package.**  Every package lies in
-  `<venv>/assets/<name>/`, and `<venv>/assets` is the venv's **one** asset root: the compiler of
-  the venv (F68-31: found from its own image, not from `AIML_VENV`) adds it to the roots of
-  `--asset-roots` on every compile and every JIT run, when the directory exists.  The scanner
-  walks it recursively, so lookup stays by stem (`gl.tex("hammer")`) and the directory a file
-  lies in means nothing to the code; the directory per package is for the venv — an update
-  replaces it and a removal deletes it, with no file list to keep and no file of an older
-  version left behind to be found.  Project assets and venv assets are one store: a stem in both
-  is the duplicate error of spec/44_7 at compile time.
+- **F68-121** **A project's package is its asset directory** (revised 2026-12-19; before, every
+  package of the venv was in every compile).  A package is named like the project it belongs to and
+  lies in `<venv>/assets/<project>/`.  The compiler of the venv (F68-31: found from its own image,
+  not from `AIML_VENV`) adds exactly that directory to the roots of `--asset-roots` on every
+  compile and every JIT run, when it exists; no other package is looked at.  The project is the one
+  of the **working directory**: `name` of its `aiml.tool.json`, else of its `exodus.json` — not of
+  the configuration being built, so `exodus-web.json` with the name `client_web` still belongs to
+  the project of `exodus.json`.  The name is taken as it is: one that is no package name (F68-122)
+  has no package.  Without a project name no package is used, and when the venv has some, one line
+  on stderr says so.  The scanner walks the directory recursively, so lookup stays by stem
+  (`gl.tex("hammer")`) and the directory a file lies in means nothing to the code; an update
+  replaces the package's directory and a removal deletes it, with no file list to keep.  The
+  project's own assets and its package are one store: a stem in both is the duplicate error of
+  spec/44_7 at compile time.
 - **F68-122** **Names are snake_case — every one.**  The package name is `[a-z][a-z0-9]*(_[a-z0-9]+)*`;
   every directory in the archive and every file's stem is `[a-z0-9]+(_[a-z0-9]+)*` (lowercase
   letters and digits in words joined by single underscores: no uppercase, no `-`, no space, no
@@ -830,33 +935,33 @@ aiml venv <dir> asset remove <name>
   a package that loses files on the way into the store is not the package that was published.
 - **F68-123** **No duplicates.**  A stem is unique **per kind** (spec/44_7's stores: texture,
   audio, shader, font, data, mesh) — within the package (`icons/hammer.png` and
-  `items/hammer.webp` are two textures `hammer`) and across all packages of the venv.  The same
-  stem in two kinds (`golem.png`, `golem.ogg`) is allowed, as in spec/44_7.  A duplicate is
-  refused naming both paths and, across packages, both packages; nothing is placed.
+  `items/hammer.webp` are two textures `hammer`).  The same stem in two kinds (`golem.png`,
+  `golem.ogg`) is allowed, as in spec/44_7.  A duplicate is refused naming both paths; nothing is
+  placed.  Two packages may have a stem in common: no compile sees both (F68-121; until
+  2026-12-19 it did, and the second package was refused).
 - **F68-124** **What else is refused**: an empty package, a symbolic link, a hard link that
   unpacks as a second name, any entry that is not a directory or a regular file, a file whose
   extension is no asset kind (spec/44_7's "warn + skip" is for a project's working tree, not for
   a package), and everything the untar of spec/33_2 §3.7a refuses (an absolute path, `..`).
 - **F68-125** **The rules hold when publishing.**  `asset publish` checks F68-122 to F68-124 on
-  `--path <dir>` **before it touches the network**, and F68-123 also against the other packages
-  installed in `<dir>`'s venv, so a package that cannot be installed is never published.  The
+  `--path <dir>` **before it touches the network**, so a package that cannot be installed is never
+  published.  The
   archive is reproducible as in F68-72 (sorted, mtime 0, owner 0:0, `gzip -n`), its root the
   directory's content.  A version that kontor has (`GET` answers `200`) is refused as in F68-73 —
   kontor's generic store replaces on `PUT`, so the refusal is the client's — unless
   `--overwrite`.  The `PUT` carries `$KONTOR_TOKEN` as in F68-74 and `X-Checksum-Sha256`, so
   kontor stores exactly the bytes that were checked.  The line names files, bytes and digest.
 - **F68-126** **Installing.**  `--kontor`: the blob is streamed into
-  `$AIML_CACHE/venv_assets/<name>/<version>/<name>.tar.gz` (F68-52: nothing is fetched inside the
-  venv), `--path`: that archive is taken as it is.  It is unpacked into a staging directory in
-  the same cache, checked (F68-122 to F68-124, F68-123 against every **other** installed
-  package), and only then moved into place: the new tree is renamed to `<venv>/assets/<name>`,
+  `<venv>/__aiml_cache/venv_assets/<name>/<version>/<name>.tar.gz` (F68-52: the venv's cache, not
+  its layout), `--path`: that archive is taken as it is.  It is unpacked into a staging directory in
+  the same cache, checked (F68-122 to F68-124), and only then moved into place: the new tree is renamed to `<venv>/assets/<name>`,
   the old one, if any, is removed after that — a failed install leaves the old version in use.
   The record `lib/aiml/aiml.assets.json` holds per name `source` (`kontor:<url>` or
   `path:<archive>`), `version` and `digest` (`sha256:` over the archive).  The same name with the
   same digest again is a no-op; another version or digest is the update.  A name that is also an
   installed tool's or that the venv's package table uses is no conflict: assets have a root of
   their own.
-- **F68-126a** **It creates `lib/aiml/` if the venv has none.**  `aiml venv <dir>` makes `lib/aiml/`
+- **F68-126a** **It creates `lib/aiml/` if the venv has none.**  `aiml venv create <dir>` makes `lib/aiml/`
   (§1), but a venv unpacked straight from a release tarball does not have it — the archive carries
   `lib/aiml.version`, `lib/aiml-builtin/` and `lib/wasm32/`, not `lib/aiml/` — and that is exactly
   how CI consumes the compiler (fetch from kontor, then its assets).  `asset install` therefore
@@ -867,36 +972,47 @@ aiml venv <dir> asset remove <name>
   of files; **`asset remove <name>`** deletes `<venv>/assets/<name>/` and its record.  Neither
   touches the cache.
 - **F68-128** **Where the stores point.**  A compiled program (AOT and wasm32) registers its
-  assets at start-up (spec/44_7 "Persistent paths"); a file of the venv's asset root is
+  assets at start-up (spec/44_7 "Persistent paths"); a file of the project's package is
   registered by its **absolute** path, a project file cwd-relative as before — the venv's files
-  do not move with the working directory.  For `output_type: wasm`, `aiml build` preloads the
-  venv's asset root under the same absolute path (`--preload-file=<root>@<root>`), next to the
-  `asset_directories` (F68-88).
+  do not move with the working directory (F68-188: the venv itself may).  For `output_type: wasm`, `aiml build` preloads the
+  project's package under the same absolute path (`--preload-file=<dir>@<dir>`, `<dir>` =
+  `<venv>/assets/<project>`), next to the `asset_directories` (F68-88); without such a package
+  nothing from the venv goes into the bundle.
+- **F68-188** **A venv that moved** (decided 2026-12-19).  A program looks for the package's files
+  in the venv it **runs in**: with `AIML_VENV` set and a directory `$AIML_VENV/assets/<project>/`
+  there, its assets are taken from that directory; else from the absolute path of F68-128, where
+  they were when it was compiled.  So a program built in one venv works after `ufo venv deploy` put
+  it into another, and started by hand without the variable it works as before.  Nothing is mixed:
+  the directory is there or it is not, and a file missing in it is missing.
 - **F68-129** **What this is not.**  No dependency between packages, no "latest" (the version is
-  always named), no partial install, no per-project selection — every package of the venv is in
-  every compile of that venv's compiler; a project that must not see one uses another venv.
+  always named), no partial install, and no package shared by several projects: a project sees the
+  one that bears its name.
 
 Tests: `tests/venv/run.sh` §9 against `tests/venv/kontor_stub.aiml` (which also serves and takes
 `/generic/<name>/<version>/<file>`): publish refused without a token, with an uppercase file, a
 `-` in a directory, a double `_`, an unknown extension, a symbolic link, a duplicate stem within
-the package and one against an installed package — each before anything is sent, the stub's
+the package — each before anything is sent, the stub's
 store unchanged; a published version refused a second time and replaced with `--overwrite`;
 install from kontor and from a local archive into `<venv>/assets/<name>/`, the record, the same
 digest a no-op, an update without a file of the old version left, a refused archive leaving the
 old version in place, `list` and `remove`; and a program that finds a texture and a data asset
 of a package by stem, through the JIT and as an AOT program run from another directory, without
-`--asset-roots`.  F68-126a: an `asset install` into a venv assembled by unpacking the release
+`--asset-roots`; the same program in a project of another name, with the name from
+`aiml.tool.json`, with a name that is no package name and without a name (one line on stderr); two
+packages with a stem in common side by side.  `tests/build/run.sh`: a wasm build preloads the
+project's package only, also from a configuration with a name of its own.  F68-126a: an `asset install` into a venv assembled by unpacking the release
 tarball (no `lib/aiml/`, as CI consumes it) succeeds and places the record.
 
-## 10. Updating the venv's aiml — `aiml venv <dir> update` (decided 2026-11-26)
+## 10. Updating the venv's aiml — `aiml venv update` (decided 2026-11-26)
 
 A venv made from a release (F68-117: it carries `lib/aiml.version`) is brought to the newest
 release **of the same major** without being made again: the tools, the tables and the asset
 packages stay, the compiler and the runtime change.
 
 ```
-aiml venv <dir> update [--check] [--version <v>] [--github <owner>/<repo>]
-aiml venv <dir> update --kontor <url> --version <v>
+aiml venv update [--check] [--version <v>] [--github <owner>/<repo>]
+aiml venv update --kontor <url> --version <v>
+aiml venv update --path <aiml-….tar.gz>
 ```
 
 - **F68-130** **Where releases come from.**  By default the GitHub releases of `Pymann/aiml` —
@@ -916,7 +1032,7 @@ aiml venv <dir> update --kontor <url> --version <v>
   a new venv, not an update.  A venv without a released version (made from a build tree, or a
   `git-<sha>` build) is refused without `--version`, which then says which major it gets.
 - **F68-132** **Fetched and checked in the cache.**  The asset `aiml-<tag>-linux-x86_64.tar.gz`
-  and its `.sha256` are streamed into `$AIML_CACHE/venv_update/<tag>/` (F68-52); the archive's
+  and its `.sha256` are streamed into `<venv>/__aiml_cache/venv_update/<tag>/` (F68-52); the archive's
   sha256 must be the one the `.sha256` names, else nothing is changed and both are named.  It
   must unpack to one directory with `bin/aiml`, `lib/libaiml.so` and a `lib/aiml.version` that says
   the tag; from kontor the venv layout (`bin/`, `lib/`) without a wrapper.  `--check` stops before
@@ -930,6 +1046,12 @@ aiml venv <dir> update --kontor <url> --version <v>
   previous update placed that the new release no longer has is removed, unless a tool's record
   (F68-56) lists it.  A release file that a tool's record lists **with other bytes** is refused before
   anything is written, naming both (F68-58a's rule).
+- **F68-174** **From a file** (decided 2026-12-19).  `--path <file>` takes a package that `aiml
+  package` (§15) made, or the form kontor keeps it in, from the disk; nothing is fetched.  If
+  `<file>.sha256` lies next to it, it must fit.  The version is the one in the package; a
+  `--version` given must be the same.  The major must be the venv's (F68-131); an older version of
+  it is taken, since the file was named on purpose.  From there on it is F68-133, and the record
+  says `path:<file>`.  It does not go together with `--github` or `--kontor`.
 - **F68-134** **Tools are not rebuilt.**  Within a major the runtime keeps its interface, so a tool
   built against the old one runs against the new one; `install <name>` again rebuilds it with the
   new compiler when that is wanted.  The closing line names the old and the new version.
@@ -953,15 +1075,16 @@ v1.0.2.10 → v1.0.2.11: the libraries are 73 MB of the gzip'd bundle, `bin/aiml
 
 ```
 aiml build [-c <config.json>]… [--strip]
-aiml venv <dir> publish --oci --kontor <url> [--tag <t>]… [--repo <r>] [--strip]
-aiml venv <dir> update --kontor <url> --version <v>          (F68-153: the image first)
+aiml venv publish --oci --kontor <url> [--tag <t>]… [--repo <r>] [--strip]
+aiml venv update --kontor <url> --version <v>          (F68-153: the image first)
 ```
 
 - **F68-150** **Two layers.**  `publish --oci` puts the venv itself into kontor's OCI registry as
   the image `<repo>:<tag>` (`<repo>` default `aiml`, `<tag>` default the line in
   `lib/aiml.version`; `--tag` repeatable, e.g. the commit, the release and `latest`).  Layer `libs`
   holds the files directly in `lib/` named `lib*.so*` that are not aiml's own (`libaiml*`); layer
-  `aiml` holds everything else (`bin/`, `lib/libaiml.so`, `lib/wasm32/`, the built-ins, `env`).  The
+  `aiml` holds everything else (`bin/`, `lib/libaiml.so`, `lib/wasm32/`, the built-ins, `env`) but
+  the venv's two caches, which stay out (F68-2).  The
   libraries change with an apt pin, the rest with every commit.  The token is `$KONTOR_TOKEN`
   (F68-63).
 - **F68-151** **Nothing twice.**  A layer is reproducible: entries sorted by path, owner 0:0
@@ -979,7 +1102,7 @@ aiml venv <dir> update --kontor <url> --version <v>          (F68-153: the image
   information (valgrind gates, a debugger) keep it.
 - **F68-153** **Reading it back.**  `update --kontor <url> --version <v>` asks for the image
   `aiml:<v>` first: the manifest, then each layer by its digest, checked against it and unpacked
-  in order; a layer already in `$AIML_CACHE/venv_oci_blobs/` with the right digest is not fetched
+  in order; a layer already in `<venv>/__aiml_cache/venv_oci_blobs/` with the right digest is not fetched
   again.  No image (404, an older kontor) → the generic bundle of F68-130, as before.  The record
   names the manifest's digest and `(oci aiml:<v>)` in its source.  After that, F68-132's checks
   and F68-133's placing are the same for both.
@@ -987,9 +1110,10 @@ aiml venv <dir> update --kontor <url> --version <v>          (F68-153: the image
 Tests: run by hand against a real kontor (2026-11-30, v1.0.2.10 then v1.0.2.11, both with
 `--strip`): the first publish sent 87.7 MB in three blobs, the second 15.7 MB (`libs` there), the
 `latest` tag 0 bytes; `update --kontor` took v1.0.2.11 from the image, and a missing tag fell back
-to the generic store.  `tests/venv/run.sh` does not cover §11 yet: its kontor stub has no `/v2/`.
+to the generic store.  `tests/package/run.sh` has a kontor with `/v2/`: what is left out
+(F68-182), the tags, an update from the image.
 
-## 12. Fetching pinned apt packages — `aiml venv <dir> deps fetch` (decided 2026-12-06)
+## 12. Fetching pinned apt packages — `aiml venv deps fetch` (decided 2026-12-06)
 
 The exodus build cache pins each apt dependency by name, arch, version and sha256.  `exodus pkg
 install` downloads them with `apt-get download`, which only finds versions still in the Ubuntu
@@ -998,14 +1122,14 @@ version stops resolving.  Exodus itself now falls back to Launchpad's permanent 
 subcommand gives a venv the same capability over the compiler's own HTTP client and sha256, so a
 venv's native dependencies can be provisioned reproducibly without a one-off script.
 
-- **F68-154** **What it reads.**  `aiml venv <dir> deps fetch [--config <exodus.json>]… [--cache
+- **F68-154** **What it reads.**  `aiml venv deps fetch [--config <exodus.json>]… [--cache
   <dir>]` reads the `apt_packages` of the named exodus config(s); with no `--config`, every
   `exodus*.json` in the venv.  Each entry's `name`, `version` and `arch` (default `amd64`) and, if
   present, `digest` (a bare sha256) make one pin; the same pin in several configs is fetched once,
   and a digest from any of them is kept.  No config with any `apt_packages` → nothing to do, exit
-  0.  The command works on a venv (like the rest of §6), but fetches into the cache, not the venv.
-- **F68-155** **Where it writes.**  The cache is `--cache`, else `$EXODUS_CACHE`, else
-  `<venv>/__exodus_cache`.  Each package lands in the layout exodus reads,
+  0.  The command works on the active venv (F68-3) and fetches into its cache.
+- **F68-155** **Where it writes.**  The cache is `--cache`, else `<venv>/__exodus_cache` (F68-2;
+  `$EXODUS_CACHE` does not move it).  Each package lands in the layout exodus reads,
   `apt/<name>/<arch>/<version>/{_download,payload}`: the `.deb` in `_download`, its `dpkg-deb -x`
   tree in `payload`.  A complete entry whose `.deb` matches the pin is left as a cache hit; one
   that does not (or is incomplete) is refetched.
@@ -1030,14 +1154,14 @@ Tests: `tests/venv_deps/run.sh` fakes `apt-get`/`dpkg-deb` on PATH and points `A
 at a local server — mirror hit, cache hit, Launchpad fallback (epoch-stripped filename), and a
 digest mismatch.
 
-## 13. A compilation database — `aiml venv <dir> cdb` (decided 2026-12-07)
+## 13. A compilation database — `aiml venv cdb` (decided 2026-12-07)
 
 A clang compilation database (`compile_commands.json`) lets editors and tools — clangd above all —
 understand a project's C/C++ the way its build does.  The compiler already knows every command, so
 it writes the database from the same exodus project file `aiml build` reads (§7, F68-80); no second
 source of truth, no Python.
 
-- **F68-159** **What it does.**  `aiml venv <dir> cdb [--config <exodus.json>]… [-o <file>]` loads
+- **F68-159** **What it does.**  `aiml venv cdb [--config <exodus.json>]… [-o <file>]` loads
   each config exactly as `aiml build` does and writes a `compile_commands.json`: an array of
   `{ directory, file, arguments, output }`, one entry per **C/C++** translation unit (`.c`, `.cc`,
   `.cpp`, `.cxx`).  `.aiml` sources and `.o` inputs are left out — the database is for the C/C++
@@ -1064,7 +1188,7 @@ picture is in one place. Nothing here is new behaviour; it is a map of §§4–1
 
 ### 14.1 A package becomes part of a build
 
-`aiml build` (§7) and `aiml venv <dir> deps fetch` (§12) provision the three package types a
+`aiml build` (§7) and `aiml venv deps fetch` (§12) provision the three package types a
 configuration can declare. Each type has its own path to the `$EXODUS_CACHE`; from there the build
 links against it. There is one cache root (`__exodus_cache/`) with `apt/` (one payload per package),
 `git/` (one build output per package) and `rpath/` (alias symlinks, below).
@@ -1110,8 +1234,8 @@ flowchart TD
 
 ### 14.2 A venv is assembled and moved
 
-`aiml venv <dir>` (§2) turns a build tree — or an existing venv — into a self-contained venv, and
-`package_release` does the same for the release. The binary that carries the venv is scanned with
+`aiml venv create <dir>` (§2) turns a build tree — or an existing venv — into a self-contained venv, and
+`aiml package` (§15) does the same for the release, from the pinned packages instead of `ldd`. The binary that carries the venv is scanned with
 `ldd`; every shared object it needs that resolves **under the cache** is copied into `lib/` under the
 name the loader asks for, and the RUNPATH is rewritten to `$ORIGIN/../lib`, so the venv no longer
 depends on `$EXODUS_CACHE` existing (F68-58a). This is why the cache RUNPATHs of §14.1 must be
@@ -1128,7 +1252,7 @@ flowchart LR
   BUNDLE --> RP["RUNPATH → $ORIGIN/../lib"]
   SKIP --> RP
   RP --> META["write env, lib/aiml/aiml.packages.json, aiml.version (§1, §3, §4)"]
-  META --> VENV["portable venv: bin/, lib/, env — no cache needed (F68-2)"]
+  META --> VENV["portable venv: bin/, lib/, env — its caches stay out of a layer (F68-2)"]
   VENV --> LAYER["publish as OCI layers / bundle in kontor — §11, §6.3"]
 ```
 
@@ -1144,8 +1268,8 @@ flowchart TD
   subgraph CI["masterv2 build"]
     SEED["pull seed aiml from kontor<br/>generic/aiml/selfbuild-seed"] --> BUILD["aiml build ×N<br/>(provisions apt+git per §14.1)"]
     BUILD --> SDEB["seed each .deb → kontor<br/>generic/apt/…/&lt;sha256&gt;.deb — F68-100e"]
-    BUILD --> PKG["assemble venv (§14.2)"]
-    PKG --> PUB["publish bundle + OCI layers → kontor<br/>keys: &lt;sha&gt;, selfbuild-seed, v-tag, latest"]
+    BUILD --> PKG["aiml package (§15)"]
+    PKG --> PUB["aiml package publish → kontor (§15)<br/>keys: &lt;sha&gt;, selfbuild-seed, v-tag, latest"]
   end
   PUB -. "becomes the seed for the next build" .-> SEED
   SDEB -. "durable deb source for §14.1 fallback" .-> BUILD
@@ -1158,10 +1282,128 @@ flowchart TD
 | Use-case | Command | Section |
 | --- | --- | --- |
 | Build a target (compiler, runtime, tool) from source | `aiml build -c <cfg>` | §7 |
-| Provision only the pinned apt packages into the cache | `aiml venv <dir> deps fetch` | §12 |
-| A clang compilation database for editors/clangd | `aiml venv <dir> cdb` | §13 |
-| Create / refresh a portable venv from a build or venv | `aiml venv <dir> [--runtime …]` | §2, §14.2 |
-| Install a built tool into a venv (from git or kontor) | `aiml venv <dir> install <name> <source>` | §6 |
-| Add an asset package to a venv | `aiml venv <dir> asset …` | §9 |
-| Publish a venv to kontor (bundle + OCI layers) | `aiml venv <dir> publish` | §6.3, §11 |
-| Update a venv's aiml from kontor | `aiml venv <dir> update [--kontor …]` | §10 |
+| Provision only the pinned apt packages into the cache | `aiml venv deps fetch` | §12 |
+| A clang compilation database for editors/clangd | `aiml venv cdb` | §13 |
+| Create / refresh a portable venv from a build or venv | `aiml venv create <dir> [--runtime …]` | §2, §14.2 |
+| Every other subcommand: on the active venv (`. <venv>/env`) | `aiml venv <verb> …` | F68-3 |
+| Install a built tool into a venv (from git or kontor) | `aiml venv install <name> <source>` | §6 |
+| Add an asset package to a venv | `aiml venv asset …` | §9 |
+| Publish a tool's sources, or the whole venv as an image | `aiml venv publish [--oci]` | §6.3, §11 |
+| Pack a built project as one tar.gz | `aiml package` | §15 |
+| Put such a package into kontor | `aiml package publish <file>` | §15 |
+| Set up the services a tool declares | `aiml venv service install <name>` | §16 |
+| A shell with the venv in it | `aiml venv activate` | §3.2 |
+| Update a venv's aiml: GitHub, kontor, a file | `aiml venv update [--kontor … \| --path …]` | §10 |
+
+## 15. A project as a package — `aiml package` (decided 2026-12-19)
+
+```
+aiml package [--version <v>] [-o <file.tar.gz>]
+aiml package publish <file.tar.gz> [--kontor <url>] [--tag <t>]… [--overwrite]
+```
+
+What `aiml venv install` places into a venv, as one archive instead: to hand on, to update a venv
+from (F68-174), to publish.  aiml's own release is made this way, without a script;
+`tools/ci/check_package.aiml` proves the result.
+
+- **F68-170** **It packs what is built.**  In the project's directory, from the same
+  `aiml.tool.json` as `install` (F68-54), with the same rules for `files` (F68-54a): `programs` to
+  `bin/`, `libraries` to `lib/`, `package` to `lib/aiml/<name>/`, `files` where they say, and the
+  version in `lib/<name>.version`.  All of it lies in one directory
+  `<name>-<version>-linux-<arch>/`.  Nothing is built and nothing is sent; a file that is not there
+  ends it with its name.  Here two files with one target are an error — in a package there is
+  nobody else's file that could stay.  The version is `--version`, else the manifest's; the
+  archive goes to `out/dist/<name>-<version>-linux-<arch>.tar.gz` or `-o`, with its `.sha256`
+  next to it, and is reproducible as in F68-151.
+- **F68-171** **The libraries it needs come along.**  Every shared library that a program or
+  library needs — directly or through another — and that comes from an apt package pinned in one
+  of the `configs` (§7.2) is copied into `lib/`.  What is not pinned belongs to the target system,
+  and so do, pinned or not: glibc and its loader, the OpenGL/driver stack (libGL, libEGL, libdrm,
+  libgbm, libvulkan, libgallium …), libudev, libsystemd, and libstdc++ and libgcc_s, which the
+  host's libGL loads too.
+- **F68-172** **And they are found.**  The search path of every program in the package becomes
+  `$ORIGIN/../lib`, of every library `$ORIGIN`, as `DT_RPATH`: unlike `DT_RUNPATH` it also holds
+  for what a bundled library loads in turn.  The paths of the build machine disappear.  aiml does
+  it in place, without `patchelf`, which is why a binary needs a search path to begin with: one
+  that has none, or a shorter one, is refused with the linker flag to add; so is one that loads a
+  library by a path (a library linked without a soname).  The build outputs are not touched.
+- **F68-173** **Licences.**  A build configuration names its licence file with `license_file`
+  (relative to the project).  The package holds the licence files of all `configs` at the top.  One
+  file named by several configurations is there once; two different files of the same name are an
+  error, and so is a missing one.
+- **F68-175** **Publishing is a second step with a file in hand.**  `aiml package publish <file>`
+  sends a package to kontor: as an OCI image `<name>:<tag>` in two layers (§11) and, for the
+  consumers that still read it, as `generic/<name>/<tag>/<name>-<arch>-linux.tar.gz`, both without
+  the top directory; aiml's gets the marker `env` of F68-20, since it is a venv.  Name and version
+  are the package's own; a file `aiml package` did not make is refused.  The tag is the version;
+  `--tag` (repeatable) replaces that, e.g. with a commit and `latest`.  A version kontor has
+  already is refused, `--overwrite` sends it anyway; any other tag is a pointer and moves.  Address
+  and token as everywhere: `kontor.env` (§3.1), else `--kontor` and `$KONTOR_TOKEN`.
+
+Tests: `tests/package/run.sh` — a project with a program, a library, and two pinned libraries of
+which only one is needed directly: the list of files, the search paths, the program run from the
+unpacked package with the build tree and the cache moved away, the same bytes twice, every refusal
+above; publishing against `tests/package/kontor_stub.aiml`, a generic store and a registry that want
+a token.
+
+## 16. Services — `aiml venv service` (decided 2026-12-19)
+
+```
+aiml venv service install <name> [--user] [--lan]
+aiml venv service remove <name> [--user]
+aiml venv service show <name> [--user] [--lan]
+aiml venv service list
+```
+
+A tool that runs as a service used to bring a script of its own that wrote systemd units, each
+project another.  Now it **declares** them, and the venv it is installed in sets them up.
+
+- **F68-190** **The declaration is systemd's.**  `service` in `aiml.tool.json`: a name per service,
+  and for each the sections and keys of a unit file, unchanged; a list is the key repeated.
+
+  ```json
+  "service": {
+    "server": {
+      "Unit":    { "After": "network.target" },
+      "Service": {
+        "ExecStart": "$AIML_VENV/bin/demo-server",
+        "Environment": ["DB=$AIML_VENV/../data"],
+        "ReadWritePaths": "$AIML_VENV/../data",
+        "Restart": "on-failure"
+      },
+      "lan": { "Service": { "Environment": "BIND=0.0.0.0" } }
+    }
+  }
+  ```
+
+  aiml knows no list of systemd's keys: what one means is in systemd's manual, whether it is right
+  systemd says (F68-195).  Checked is only the form: the sections `Unit`, `Service`, `Install` and
+  `lan`, an `ExecStart`, one line per value.  `install` keeps the declaration in the venv
+  (`lib/aiml/aiml.services/<name>.json`), so setting up needs no repository; `remove` takes it
+  along.  The unit of service `server` of tool `demo` is `demo-server.service`.
+- **F68-191** **`AIML_VENV` is in every unit**, with the venv the tool is installed in — also where
+  the declaration says something else.  The assets of F68-188 depend on it.
+- **F68-192** **`$AIML_VENV` in a value** (also `${AIML_VENV}`) becomes the venv's path, together
+  with the path behind it and without `..`: systemd takes only such paths.  Data belongs next to
+  the venv, not into it — `$AIML_VENV/../data` — because `update`, `ufo venv deploy` and a new venv
+  must not touch it.  Nothing else is replaced; `%h` and `$MAINPID` are systemd's.
+- **F68-193** **Defaults**, each only where the declaration says nothing: `Description`,
+  `WantedBy=multi-user.target` (`--user`: `default.target`) when there is no `Install`; for a
+  system service `User=` the calling user — a service as root must be asked for — and
+  `IPAddressDeny=any` with `IPAddressAllow=localhost`: a service that was just set up is reachable
+  from this machine alone.
+- **F68-194** **`--lan`** opens it: the address restriction of F68-193 is not set, and the sections
+  under `lan` are laid over the others — a key replaces the key, an `Environment` variable the
+  variable of that name.  `--user` sets the services up for the calling user, without `sudo`;
+  systemd cannot restrict addresses there, so the program's own address decides.
+- **F68-195** **Setting up.**  The units are written to a scratch directory and shown to
+  `systemd-analyze verify`; what it refuses changes nothing.  Directories in `ReadWritePaths` next
+  to the venv are made.  Then the units go to `/etc/systemd/system` (through `sudo` when the
+  caller is not root; `--user`: `~/.config/systemd/user`), are enabled and started, and units of
+  this tool that it no longer declares are stopped and removed.  The first line of a unit says that
+  aiml wrote it and for which venv: a unit of the same name that somebody else wrote, or that
+  belongs to another venv that still exists, is refused.  `aiml venv install` never sets up a
+  service by itself; it names the command.
+
+Tests: `tests/package/run.sh` — the units `show` prints, `install` and `remove` into a directory of
+their own with stand-ins for `sudo` and `systemctl`, and every refusal.

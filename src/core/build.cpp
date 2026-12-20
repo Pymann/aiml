@@ -137,8 +137,9 @@ std::string venvRoot() {
     return "";
 }
 
-// F68-121/128: <venv>/assets of the venv a compiler binary lies in ("" when it lies
-// in none or the venv has no asset packages) — the root that compiler scans.
+// F68-121/128: <venv>/assets/<project> of the venv a compiler binary lies in ("" when
+// it lies in none or the venv has no package of this project) — the root that
+// compiler scans.
 std::string compilerVenvAssets(const std::string& compiler) {
     std::string ret_val = "";
     if (!compiler.empty()) {
@@ -146,19 +147,17 @@ std::string compilerVenvAssets(const std::string& compiler) {
         fs::path exe = fs::canonical(compiler, ec);
         if (!ec && exe.parent_path().filename() == "bin") {
             fs::path root = exe.parent_path().parent_path();
-            fs::path dir = root / "assets";
-            ret_val = isVenvRoot(root) && fs::is_directory(dir, ec) ? dir.string() : std::string();
+            if (isVenvRoot(root)) { ret_val = aiml::venv::projectAssetRoot(root.string()); }
         }
     }
     return ret_val;
 }
 
-// F68-100: exodus' cache — $EXODUS_CACHE, else <working directory>/__exodus_cache.
+// F68-100 / F68-2: exodus' cache — <venv>/__exodus_cache for an aiml in a venv,
+// else $EXODUS_CACHE, else <working directory>/__exodus_cache.
 fs::path cacheRoot() {
-    const char* const env = std::getenv("EXODUS_CACHE");
     std::error_code ec;
-    if (env != nullptr && *env != 0) { return fs::weakly_canonical(fs::absolute(env), ec); }
-    return fs::absolute(fs::current_path() / "__exodus_cache");
+    return fs::weakly_canonical(fs::absolute(aiml::venv::exodusCacheDir()), ec);
 }
 
 // F68-85 / F68-101: __exodus_cache, then $AIML_VENV (it starts with $AIML), then
@@ -922,7 +921,8 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
     // falls out of both the mirror index and Launchpad's Ubuntu archive once it is
     // superseded — but a release once fetched it and seeded kontor's generic store
     // with it, a durable, content-addressed copy that every later build can read.
-    // venv::download carries KONTOR_TOKEN and verifies kontor's CA (AIML_WSS_CA).
+    // Only this download carries KONTOR_TOKEN (kontorAuth); the mirror and Launchpad
+    // fetches above never do (F68-63).  It verifies kontor's CA (AIML_WSS_CA).
     // Addressed by the pin's sha256 (content-addressed): URL-safe where a Debian
     // version is not (epoch ':', '~', '+'), and reusable — the same .deb is one
     // blob across releases and configs.  A pin without a digest cannot be looked
@@ -936,7 +936,7 @@ bool ensureApt(const AptPkg& p, const fs::path& cache) {
             std::string url = base + "/generic/apt/" + p.name + "/" + p.arch + "/" + p.digest + ".deb";
             std::string fname = p.name + "_" + p.arch + ".deb";
             std::string err;
-            if (venv::download(url, (dl / fname).string(), err)) { fromWhere = "kontor " + url; }
+            if (venv::download(url, (dl / fname).string(), err, /*kontorAuth=*/true)) { fromWhere = "kontor " + url; }
             else { fs::remove(dl / fname, ec); tried += ", " + url; }
         }
     }
@@ -1513,7 +1513,7 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
         if (c.outputType == "shared_lib") { cmd.push_back("-shared"); }
         if (wasm) {                                            // F68-88: assets go into the bundle
             for (const std::string& a : c.assets) { cmd.push_back("--preload-file=" + a); }
-            // F68-128: the compiler's venv asset root, under the absolute path the
+            // F68-128: the project's package in the compiler's venv, under the absolute path the
             // module registers its files by.
             std::string venvAssets = compilerVenvAssets(compilerFromEnv());
             if (!venvAssets.empty()) { cmd.push_back("--preload-file=" + venvAssets + "@" + venvAssets); }
@@ -1549,27 +1549,34 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
 }
 
 // spec/75 — run a configuration's entrypoint after a successful build.  Under the
-// venv env (`. $AIML_VENV/env`, F75-2) so $AIML/$AIML_VENV/PATH are set; args are
+// venv's environment ($AIML, $AIML_VENV, PATH; F75-2), set here and not read from
+// $AIML_VENV/env, which names the old place of a venv that was moved; args are
 // forwarded (F75-4) and the script's exit code becomes ours.  A path-form entrypoint
 // (the string names a file) is run as `sh <script>`, otherwise the string is an inline
 // sh snippet.  spawnWait inherits this process's environment, so $AIML_VENV reaches sh.
 int32_t runEntrypoint(const Config& c, const std::vector<std::string>& args) {
-    const std::string src =
-        "if [ -n \"$AIML_VENV\" ] && [ -f \"$AIML_VENV/env\" ]; then . \"$AIML_VENV/env\"; fi; ";
+    std::vector<std::string> env = c.env;
+    const char* const v = std::getenv("AIML_VENV");
+    if (v != nullptr && *v != 0 && isVenvRoot(v)) {
+        const std::string bin = (fs::path(v) / "bin").string();
+        const char* const p = std::getenv("PATH");
+        env.push_back("AIML=" + bin + "/aiml");
+        env.push_back("PATH=" + bin + (p != nullptr && *p != 0 ? ":" + std::string(p) : std::string()));
+    }
     std::error_code ec;
     const bool isPath = fs::is_regular_file(c.entrypoint, ec);
     std::vector<std::string> cmd = {"sh", "-c"};
     if (isPath) {
-        cmd.push_back(src + "p=\"$1\"; shift; exec sh \"$p\" \"$@\"");
+        cmd.push_back("p=\"$1\"; shift; exec sh \"$p\" \"$@\"");
         cmd.push_back("aiml-entrypoint");   // $0
         cmd.push_back(c.entrypoint);        // $1, shifted off before the script sees "$@"
     } else {
-        cmd.push_back(src + c.entrypoint);
+        cmd.push_back(c.entrypoint);
         cmd.push_back("aiml-entrypoint");   // $0
     }
     for (const std::string& a : args) { cmd.push_back(a); }
     say("running entrypoint of " + c.name);
-    return spawnWait(cmd, c.env, "", false);
+    return spawnWait(cmd, env, "", false);
 }
 
 bool isProjectFile(const fs::path& file) {
@@ -1646,6 +1653,42 @@ int32_t compileCommands(const std::vector<std::string>& configs, const std::stri
     if (!os) { std::cerr << "aiml venv cdb: cannot write " << outPath << std::endl; return 1; }
     say("compile_commands.json: " + std::to_string(units) + " translation unit(s) → " + outPath);
     return 0;
+}
+
+std::string jsonText(const YAML::Node& node) { return toJson(node); }
+
+std::vector<std::string> globFiles(const std::string& root, const std::string& pattern) {
+    std::vector<std::string> segs;
+    std::stringstream ss(pattern);
+    std::string seg;
+    while (std::getline(ss, seg, '/')) {
+        if (!seg.empty() && seg != ".") { segs.push_back(seg); }
+    }
+    std::vector<std::string> found;
+    globInto(root, segs, 0, found);
+    std::sort(found.begin(), found.end());
+    found.erase(std::unique(found.begin(), found.end()), found.end());
+    return found;
+}
+
+bool packageInputs(const std::string& config, std::string& licenseFile, std::vector<std::string>& payloads,
+                   std::string& err) {
+    try {
+        std::vector<std::string> chain;
+        const YAML::Node d = loadMerged(config, chain);
+        licenseFile = scalar(d["license_file"]);
+        const YAML::Node apt = d["apt_packages"];
+        if (apt && apt.IsSequence()) {
+            for (const auto& p : apt) {
+                payloads.push_back((cacheRoot() / "apt" / scalar(p["name"]) / scalar(p["arch"], "amd64") /
+                                    scalar(p["version"]) / "payload").string());
+            }
+        }
+    } catch (const Failure& f) {
+        err = f.what;
+        return false;
+    }
+    return true;
 }
 
 int32_t command(int32_t argc, char** argv) {

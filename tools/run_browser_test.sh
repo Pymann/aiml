@@ -31,7 +31,8 @@ AIML_WASM_DIR="${AIML_WASM:-out/aiml_wasm/aiml_wasm}"
 BROWSER="${BROWSER:-google-chrome}"
 BUILD_DIR="${BROWSER_BUILD:-out/browser_tests/$NAME}"
 
-EMSDK_DIR=$(ls -d __exodus_cache/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
+EXO="${EXODUS_CACHE:-${AIML_VENV:+$AIML_VENV/__exodus_cache}}"; [ -d "${EXO:-}" ] || EXO="__exodus_cache"   # exodus' cache (spec/68 F68-2)
+EMSDK_DIR=$(ls -d "$EXO"/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
 EMCC="$EMSDK_DIR/em++"
 [[ -x "$EMCC" ]]              || { echo "ERROR: emcc not found" >&2; exit 3; }
 command -v "$BROWSER" >/dev/null || { echo "ERROR: $BROWSER not found" >&2; exit 3; }

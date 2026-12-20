@@ -88,7 +88,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            g++ python3-venv dpkg-dev valgrind patchelf \
+            g++ python3-venv dpkg-dev valgrind \
             xvfb x11-utils libgl1-mesa-dri
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
           echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$NEW main" | sudo tee /etc/apt/sources.list.d/llvm-$NEW.list
@@ -169,6 +169,9 @@ jobs:
           fi
           test -x "$seed/venv/bin/aiml"
           echo "AIML_VENV=$seed/venv" >> "$GITHUB_ENV"
+          # The build cache of an aiml in a venv is the venv's (spec/68 F68-2): make it the checkout's.
+          mkdir -p "$EXODUS_CACHE"
+          ln -sfn "$EXODUS_CACHE" "$seed/venv/__exodus_cache"
           echo "AIML=$seed/venv/bin/aiml" >> "$GITHUB_ENV"
           [ -f "$seed/ca.pem" ] && echo "AIML_WSS_CA=$seed/ca.pem" >> "$GITHUB_ENV" || true
           [ -n "${KONTOR_URL:-}" ] && echo "AIML_KONTOR_URL=${KONTOR_URL%/}" >> "$GITHUB_ENV" || true
@@ -250,7 +253,10 @@ jobs:
 
       - name: Packaging (the wasm32 proof of F68-93 included)
         if: steps.which.outputs.skip == 'false'
-        run: REQUIRE_WASM=1 bash tools/ci/package_release.sh "llvm-${{ steps.which.outputs.new }}-try" "$RUNNER_TEMP/dist"
+        run: |
+          pkg="$RUNNER_TEMP/dist/aiml-try.tar.gz"
+          out/aiml/aiml package --version "llvm-${{ steps.which.outputs.new }}-try" -o "$pkg"
+          out/aiml/aiml tools/ci/check_package.aiml -- "$pkg"
 
       # Green: the branch and the pull request.  GH_TOKEN, not github.token:
       # what github.token pushes starts no workflow, and the PR must get ci.yml.

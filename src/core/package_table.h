@@ -4,7 +4,7 @@
 //
 //   - import: "@ufo/lib/registry.aiml"
 //
-// The package table says where `ufo` lives.  `aiml venv <dir> install`
+// The package table says where `ufo` lives.  `aiml venv install`
 // writes the venv's table; a project may also carry `aiml.packages.json`,
 //
 //   { "packages": { "ufo": { "path": "__exodus_cache/deps/ufo/<sha256>",

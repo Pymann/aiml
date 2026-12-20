@@ -15,7 +15,7 @@ runpath() { readelf -d "$1" 2>/dev/null | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p
 export AIML_CACHE="$WORK/cache" AIML_MEM_V3=1
 
 VENV="$WORK/v"
-"$AIML" venv "$VENV" > /dev/null 2>&1 || { echo "cannot make a venv"; exit 1; }
+"$AIML" venv create "$VENV" > /dev/null 2>&1 || { echo "cannot make a venv"; exit 1; }
 # No exodus and no Python on PATH: what the build needs is the venv and a linker.
 CLEANPATH="$VENV/bin:$(dirname "$(command -v g++)")"
 for p in /usr/bin /bin; do case ":$CLEANPATH:" in *":$p:"*) ;; *) CLEANPATH="$CLEANPATH:$p";; esac; done
@@ -251,6 +251,20 @@ check "the compile targets wasm32 with a main (F68-88)" 'echo "$out" | grep -q "
 check "the module and its import are linked as .ll (F68-88)" \
   'grep -qx "$W/out/probe/main.ll" "$W/emcc.args" && grep -q "_aiml\.ll$" "$W/emcc.args" && ! grep -q "\.o$" "$W/emcc.args"'
 check "assets become --preload-file (F68-88)" 'grep -qx -- "--preload-file=assets" "$W/emcc.args"'
+# F68-128: only the package named like the project is preloaded, from the venv
+mkdir -p "$VENV/assets/probe/icons" "$VENV/assets/other_game/icons"
+echo '{"a": 1}' > "$VENV/assets/probe/icons/pa.json"; echo '{"a": 2}' > "$VENV/assets/other_game/icons/pa.json"
+out=$(winv); rc=$?
+check "the project's venv package is preloaded, another project's is not (F68-128)" \
+  '[ $rc -eq 0 ] && grep -qx -- "--preload-file=$VENV/assets/probe@$VENV/assets/probe" "$W/emcc.args" && ! grep -q other_game "$W/emcc.args"'
+[ $rc -eq 0 ] || echo "$out" | tail -5
+wcfg "$W/exodus-sub.json" sub_client main.aiml
+out=$(winv -c exodus-sub.json); rc=$?
+check "another configuration belongs to the project of exodus.json, not to its own name (F68-121)" \
+  '[ $rc -eq 0 ] && grep -qx -- "--preload-file=$VENV/assets/probe@$VENV/assets/probe" "$W/emcc.args"'
+rm -r "$VENV/assets"
+out=$(winv); rc=$?
+check "no package of the project: nothing from the venv (F68-128)" '[ $rc -eq 0 ] && ! grep -q "$VENV/assets" "$W/emcc.args"'
 check "flags, -L and -l as given, no rpath (F68-88)" \
   'grep -qx -- "-sASYNCIFY=1" "$W/emcc.args" && grep -qx -- "-L$W/rt" "$W/emcc.args" && grep -qx -- "-laiml_wasm" "$W/emcc.args" && ! grep -q rpath "$W/emcc.args"'
 out=$(FAKE_EM_VERSION=4.0.1 winv); rc=$?
@@ -261,8 +275,10 @@ wcfg "$W/exodus-o.json" probe_o x.o
 out=$(winv -c exodus-o.json); rc=$?
 check "a native object in a wasm build is refused (F68-88)" '[ $rc -ne 0 ] && echo "$out" | grep -q "native object"'
 # The real thing where the CI has an emsdk and the wasm32 runtime (tools/run_wasm_test.sh's places).
-EMDIR=$(ls -d "$ROOT"/__exodus_cache/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
-NODE=$(ls "$ROOT"/__exodus_cache/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
+# The emsdk of the checkout's build: exodus' cache of the active venv (F68-2), else the checkout's.
+EXO="${EXODUS_CACHE:-${AIML_VENV:+$AIML_VENV/__exodus_cache}}"; [ -d "${EXO:-}" ] || EXO="$ROOT/__exodus_cache"
+EMDIR=$(ls -d "$EXO"/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
+NODE=$(ls "$EXO"/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
 RTW="$ROOT/out/aiml_wasm/aiml_wasm"
 if [ -n "$EMDIR" ] && [ -n "$NODE" ] && [ -f "$RTW/libaiml_wasm.a" ]; then
     R2="$WORK/wasmreal"; mkdir -p "$R2/assets" "$R2/rt"; cp "$P/main.aiml" "$R2/"; cp -r "$P/lib" "$R2/"; : > "$R2/assets/a.txt"
@@ -277,7 +293,7 @@ if [ -n "$EMDIR" ] && [ -n "$NODE" ] && [ -f "$RTW/libaiml_wasm.a" ]; then
     o=$(cd "$R2" && "$NODE" real.js 2>&1); r=$?
     check "and node runs it: the module's line and its exit code" '[ $r -eq 7 ] && echo "$o" | grep -q "hallo build" && echo "$o" | grep -q "aus dem modul"'
 else
-    echo "  skip a real wasm build (no emsdk in __exodus_cache or no out/aiml_wasm)"
+    echo "  skip a real wasm build (no emsdk in $EXO or no out/aiml_wasm)"
 fi
 
 echo "── refused (F68-82) ──"
@@ -385,7 +401,20 @@ if command -v dpkg-deb >/dev/null && command -v python3 >/dev/null; then
     D_RT=$(sha256sum "$DEBS/libfakez1_2.0-1_amd64.deb" | cut -d' ' -f1)
     D_DV=$(sha256sum "$DEBS/libfakez-dev_2.0-1_amd64.deb" | cut -d' ' -f1)
     PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-    (cd "$DEBS" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 > /dev/null 2>&1) & SRV=$!
+    # The archive server writes every request's Authorization header down: KONTOR_TOKEN must
+    # never reach a host that is not kontor (spec/68 F68-63).
+    cat > "$WORK/hdrsrv.py" <<'PYEOF'
+import http.server, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        with open(sys.argv[2], "a") as f:
+            f.write("%s auth=%s\n" % (self.path, self.headers.get("Authorization", "")))
+        super().do_GET()
+    def log_message(self, *a):
+        pass
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+PYEOF
+    (cd "$DEBS" && exec python3 "$WORK/hdrsrv.py" "$PORT" "$WORK/hdr.log" > /dev/null 2>&1) & SRV=$!
     for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 0.1; done
     printf '#include <stdio.h>\n#include "fakez.h"\nint main(void) { printf("fakez %%d\\n", fakez(40)); return fakez(40); }\n' > "$A/main.c"
     PL='__exodus_cache/apt/libfakez1/amd64/1:2.0-1/payload/usr/lib/x86_64-linux-gnu'
@@ -410,31 +439,35 @@ if command -v dpkg-deb >/dev/null && command -v python3 >/dev/null; then
 EOT
     }
     acfg "$A/exodus.json" aptprobe "$D_RT"
-    ainv() { (cd "$A" && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_DEB_URL="http://127.0.0.1:$PORT" \
+    ainv() { (cd "$A" && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_DEB_URL="http://127.0.0.1:$PORT" KONTOR_TOKEN=leak-probe \
               PATH="$NOPY:$CLEANPATH" AIML_VENV="$VENV" AIML="$VENV/bin/aiml" "$VENV/bin/aiml" build "$@" 2>&1); }
     out=$(ainv); rc=$?
     check "the pinned packages are fetched and the program links against them (F68-100a)" '[ $rc -eq 0 ] && [ -x "$A/aptprobe" ]'
     [ $rc -eq 0 ] || echo "$out" | tail -8
+    check "the archive was asked, and KONTOR_TOKEN did not go along (F68-63)" \
+      '[ -s "$WORK/hdr.log" ] && ! grep -q "leak-probe" "$WORK/hdr.log"'
+    check "the venv's aiml keeps exodus' cache in the venv, not in the project (F68-2)" \
+      '[ -d "$VENV/__exodus_cache/apt/libfakez1" ] && [ ! -e "$A/__exodus_cache" ]'
     check "exodus' layout: _download/<deb> and payload/ (F68-100)" \
-      '[ -f "$A/__exodus_cache/apt/libfakez1/amd64/1:2.0-1/_download/libfakez1_2.0-1_amd64.deb" ] && [ -f "$A/$PL/libfakez.so.1" ]'
+      '[ -f "$VENV/__exodus_cache/apt/libfakez1/amd64/1:2.0-1/_download/libfakez1_2.0-1_amd64.deb" ] && [ -f "$VENV/$PL/libfakez.so.1" ]'
     check "the program runs, the library found through the RUNPATH (F68-102)" 'o=$("$A/aptprobe"); r=$?; [ $r -eq 41 ] && [ "$o" = "fakez 41" ]'
     check "a colon path goes through <cache>/rpath/ with %3a (F68-102)" \
       'rp=$(runpath "$A/aptprobe"); [[ "$rp" == *"/rpath/apt/libfakez1/amd64/1%3a2.0-1/"* ]] && [[ "$rp" != *"1:2.0-1"* ]]'
     check "the -dev link points into the runtime payload (F68-100d)" \
-      '[ "$(readlink "$A/$PD/usr/lib/x86_64-linux-gnu/libfakez.so")" = "$A/$PL/libfakez.so.1" ]'
+      '[ "$(readlink "$VENV/$PD/usr/lib/x86_64-linux-gnu/libfakez.so")" = "$VENV/$PL/libfakez.so.1" ]'
     check "an optional package that is not there is skipped, named (F68-100c)" 'echo "$out" | grep -q "libnichtda"'
     check "the configuration is not written (F68-100b)" '! grep -q "\"digest\": \"\"" "$A/exodus.json" && grep -c digest "$A/exodus.json" | grep -qx 2'
     kill $SRV 2>/dev/null; wait $SRV 2>/dev/null
     rm -f "$A/aptprobe"
     out=$(ainv); rc=$?
     check "a cached package is not fetched again (F68-100)" '[ $rc -eq 0 ] && [ -x "$A/aptprobe" ]'
-    (cd "$DEBS" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 > /dev/null 2>&1) & SRV=$!
+    (cd "$DEBS" && exec python3 "$WORK/hdrsrv.py" "$PORT" "$WORK/hdr.log" > /dev/null 2>&1) & SRV=$!
     for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 0.1; done
-    rm -rf "$A/__exodus_cache/apt/libfakez1"
+    rm -rf "$VENV/__exodus_cache/apt/libfakez1"
     acfg "$A/exodus-bad.json" aptbad "0000000000000000000000000000000000000000000000000000000000000000"
     out=$(ainv -c exodus-bad.json); rc=$?
     check "a wrong digest ends the build naming both sums, nothing unpacked (F68-100b)" \
-      '[ $rc -ne 0 ] && echo "$out" | grep -q "$D_RT" && echo "$out" | grep -q "0000000000000000" && [ ! -d "$A/__exodus_cache/apt/libfakez1/amd64/1:2.0-1/payload" ]'
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "$D_RT" && echo "$out" | grep -q "0000000000000000" && [ ! -d "$VENV/__exodus_cache/apt/libfakez1/amd64/1:2.0-1/payload" ]'
     sed -i 's/"required": false/"required": true/' "$A/exodus-bad.json"
     sed -i "s/0000000000000000000000000000000000000000000000000000000000000000/$D_RT/" "$A/exodus-bad.json"
     out=$(ainv -c exodus-bad.json); rc=$?
@@ -444,7 +477,7 @@ EOT
     sed -i "s/$D_RT/1111111111111111111111111111111111111111111111111111111111111111/" "$A/exodus.json"
     out=$(ainv); rc=$?
     check "a cached entry that is not the pinned one survives a failed fetch (F68-100b)" \
-      '[ $rc -ne 0 ] && echo "$out" | grep -q "left as it was" && [ -f "$A/$PL/libfakez.so.1" ] && [ -z "$(ls -A "$A/__exodus_cache/apt/libfakez1/amd64" | grep fetch)" ]'
+      '[ $rc -ne 0 ] && echo "$out" | grep -q "left as it was" && [ -f "$VENV/$PL/libfakez.so.1" ] && [ -z "$(ls -A "$VENV/__exodus_cache/apt/libfakez1/amd64" | grep fetch)" ]'
 else
     echo "  skip apt packages (no dpkg-deb or no python3 for the archive server)"
 fi
@@ -474,12 +507,12 @@ EOT
     gcfg "$SHA"
     out=$(inv "$G"); rc=$?
     check "a git package is cloned at its pinned commit and its header used (F68-105)" \
-      '[ $rc -eq 0 ] && "$G/gitprobe"; [ $? -eq 33 ] && [ -f "$G/__exodus_cache/git/gl/$SHA/inc/gitlib.h" ]'
+      '[ $rc -eq 0 ] && "$G/gitprobe"; [ $? -eq 33 ] && [ -f "$VENV/__exodus_cache/git/gl/$SHA/inc/gitlib.h" ]'
     [ $rc -eq 0 ] || echo "$out" | tail -8
-    check "current names the commit directory (F68-107)" '[ "$(readlink "$G/__exodus_cache/git/gl/current")" = "$SHA" ]'
+    check "current names the commit directory (F68-107)" '[ "$(readlink "$VENV/__exodus_cache/git/gl/current")" = "$SHA" ]'
     out=$(inv "$G"); rc=$?
     check "setup_commands ran once, not again in the next build (F68-106)" \
-      '[ $rc -eq 0 ] && [ "$(wc -l < "$G/__exodus_cache/git/gl/$SHA/setup.count")" -eq 1 ]'
+      '[ $rc -eq 0 ] && [ "$(wc -l < "$VENV/__exodus_cache/git/gl/$SHA/setup.count")" -eq 1 ]'
     gcfg "1111111111111111111111111111111111111111"
     out=$(inv "$G"); rc=$?
     check "a pinned commit that does not exist ends the build, named (F68-105)" '[ $rc -ne 0 ] && echo "$out" | grep -q "1111111111"'
@@ -507,7 +540,7 @@ echo "── version pins (spec/68 §7.2) ──"
 REL="$WORK/rel"; mkdir -p "$REL/bin" "$REL/lib"
 cp "$VENV/bin/aiml" "$REL/bin/aiml"; cp "$VENV/lib/libaiml.so" "$REL/lib/libaiml.so"
 printf 'v1.0.2.7\n' > "$REL/lib/aiml.version"
-VR="$WORK/vr"; "$REL/bin/aiml" venv "$VR" > /dev/null 2>&1
+VR="$WORK/vr"; "$REL/bin/aiml" venv create "$VR" > /dev/null 2>&1
 check "aiml.version next to the runtime comes along into the venv (F68-117)" \
   'cmp -s "$REL/lib/aiml.version" "$VR/lib/aiml.version"'
 check "aiml --version names the release (F68-117)" '[ "$("$VR/bin/aiml" --version)" = "aiml v1.0.2.7" ]'
@@ -571,7 +604,7 @@ cat > "$CDB/exodus.json" <<EOT
 EOT
 # cdb neither builds nor needs exodus/Python — the forbidding PATH proves it.
 out=$(cd "$CDB" && env -i HOME="$WORK" PATH="$NOPY:$CLEANPATH" AIML_CACHE="$AIML_CACHE" \
-        "$VENV/bin/aiml" venv "$VENV" cdb 2>&1); rc=$?
+        AIML_VENV="$VENV" "$VENV/bin/aiml" venv cdb 2>&1); rc=$?
 check "cdb writes compile_commands.json (F68-159)" '[ $rc -eq 0 ] && [ -f "$CDB/compile_commands.json" ]'
 [ $rc -eq 0 ] || echo "$out" | tail -5
 check "it is valid JSON" 'python3 -c "import json; json.load(open(\"$CDB/compile_commands.json\"))"'

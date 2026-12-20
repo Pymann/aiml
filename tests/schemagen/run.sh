@@ -17,7 +17,7 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 export AIML_CACHE="$WORK/cache" AIML_MEM_V3=1
 
 VENV="$WORK/v"
-"$AIML" venv "$VENV" > /dev/null 2>&1 || { echo "cannot make a venv"; exit 1; }
+"$AIML" venv create "$VENV" > /dev/null 2>&1 || { echo "cannot make a venv"; exit 1; }
 CLEANPATH="$VENV/bin:$(dirname "$(command -v g++)")"
 for p in /usr/bin /bin; do case ":$CLEANPATH:" in *":$p:"*) ;; *) CLEANPATH="$CLEANPATH:$p";; esac; done
 inv() { (cd "$1" && shift && env -i HOME="$WORK" AIML_CACHE="$AIML_CACHE" AIML_MEM_V3=1 \

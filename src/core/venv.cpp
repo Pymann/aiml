@@ -29,7 +29,8 @@
 #include <yaml-cpp/yaml.h>
 
 #include "asset_scanner.h"
-#include "build.h"   // spec/68 §13: `aiml venv <dir> cdb` → compile_commands.json
+#include "venv_internal.h"
+#include "build.h"   // spec/68 §13: `aiml venv cdb` → compile_commands.json
 
 namespace fs = std::filesystem;
 
@@ -138,20 +139,24 @@ std::string envText(const std::string& root) {
 }
 
 int32_t usage() {
-    std::cerr << "usage: aiml venv <dir> [--runtime <libaiml.so>]\n"
-                 "       aiml venv <dir> install <name> (--git <url> [--ref <r>] | --path <dir>\n"
+    std::cerr << "usage: aiml venv create <dir> [--runtime <libaiml.so>]\n"
+                 "       aiml venv install <name> (--git <url> [--ref <r>] | --path <dir>\n"
                  "                                       | --kontor <url> [--version <v>])\n"
-                 "       aiml venv <dir> install --all --kontor <url>\n"
-                 "       aiml venv <dir> publish [<name>] [--path <dir>] --kontor <url> [--overwrite]\n"
-                 "       aiml venv <dir> publish --oci --kontor <url> [--tag <t>]... [--repo <r>] [--strip]\n"
-                 "       aiml venv <dir> list | remove <name>\n"
-                 "       aiml venv <dir> asset install <name> (--kontor <url> --version <v> | --path <archive.tar.gz>)\n"
-                 "       aiml venv <dir> asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]\n"
-                 "       aiml venv <dir> asset list | asset remove <name>\n"
-                 "       aiml venv <dir> deps fetch [--config <exodus.json>]... [--cache <dir>]\n"
-                 "       aiml venv <dir> cdb [--config <exodus.json>]... [-o compile_commands.json]\n"
-                 "       aiml venv <dir> update [--check] [--version <v>] [--github <owner>/<repo>]\n"
-                 "       aiml venv <dir> update --kontor <url> --version <v>" << std::endl;
+                 "       aiml venv install --all --kontor <url>\n"
+                 "       aiml venv publish [<name>] [--path <dir>] --kontor <url> [--overwrite]\n"
+                 "       aiml venv publish --oci --kontor <url> [--tag <t>]... [--repo <r>] [--strip]\n"
+                 "       aiml venv list | remove <name>\n"
+                 "       aiml venv activate\n"
+                 "       aiml venv service install <name> [--user] [--lan] | remove <name> [--user] | show <name> | list\n"
+                 "       aiml venv asset install <name> (--kontor <url> --version <v> | --path <archive.tar.gz>)\n"
+                 "       aiml venv asset publish <name> --version <v> --path <dir> --kontor <url> [--overwrite]\n"
+                 "       aiml venv asset list | asset remove <name>\n"
+                 "       aiml venv deps fetch [--config <exodus.json>]... [--cache <dir>]\n"
+                 "       aiml venv cdb [--config <exodus.json>]... [-o compile_commands.json]\n"
+                 "       aiml venv update [--check] [--version <v>] [--github <owner>/<repo>]\n"
+                 "       aiml venv update --kontor <url> --version <v>\n"
+                 "       aiml venv update --path <package.tar.gz>\n"
+                 "  with a <venv>/kontor.env, --kontor is not needed (spec/68 §3.1)" << std::endl;
     return 1;
 }
 
@@ -162,17 +167,7 @@ int32_t usage() {
 // F68-54); the venv keeps a record of it (`aiml.installed.json`, F68-56) so
 // that `list` and `remove` know exactly what they are talking about.
 
-// What a repository declares (F68-54).
-struct Manifest {
-    std::string name;
-    std::string version;
-    std::string package;
-    std::vector<std::string> programs;
-    std::vector<std::string> libraries;
-    std::vector<std::string> configs;   // empty: `build --all` (F68-53)
-    // F68-54a: other build outputs, `from` (repository) → `to` (venv)
-    std::vector<std::pair<std::string, std::string>> files;
-};
+using detail::Manifest;   // what a repository declares (F68-54)
 
 // What the venv remembers per installed tool (F68-56).
 struct Record {
@@ -182,14 +177,15 @@ struct Record {
     std::vector<std::string> files;   // relative to the venv
 };
 
-// The object cache (spec/29_2 §12): $AIML_CACHE, else ./__aiml_cache.  A venv
-// holds no cache (F68-2), so this is where a clone and its build live.
+// The venv a `aiml venv <verb>` works on (F68-3); empty for `create`.
+fs::path gActiveRoot;
+
+// The object cache (spec/29_2 §12) where a clone and its build live: the
+// venv's own <venv>/__aiml_cache (F68-2), else what aimlCacheDir() names.
 fs::path cacheRoot() {
-    const char* const env = std::getenv("AIML_CACHE");
-    if (env != nullptr && *env != 0) { return fs::absolute(env); }
+    if (!gActiveRoot.empty()) { return gActiveRoot / "__aiml_cache"; }
     std::error_code ec;
-    fs::path cwd = fs::current_path(ec);
-    return (ec ? fs::path(".") : cwd) / "__aiml_cache";
+    return fs::absolute(aimlCacheDir(), ec);
 }
 
 // Run a program — no shell, so nothing in a URL or a name is ever
@@ -335,7 +331,7 @@ bool readManifest(const fs::path& root, Manifest& man, std::string& err) {
         man.programs = strList(doc["programs"]);
         man.libraries = strList(doc["libraries"]);
         man.configs = strList(doc["configs"]);
-        // F68-54a: a list of {from, to}, both strings.
+        // F68-54a: a list of {from, to}; without `to` the path stays the same.
         YAML::Node files = doc["files"];
         if (files) {
             if (!files.IsSequence()) {
@@ -343,21 +339,114 @@ bool readManifest(const fs::path& root, Manifest& man, std::string& err) {
                 return false;
             }
             for (const auto& item : files) {
-                const bool ok = item.IsMap() && item["from"] && item["from"].IsScalar() && item["to"] &&
-                                item["to"].IsScalar() && !item["from"].as<std::string>().empty() &&
-                                !item["to"].as<std::string>().empty();
+                const bool ok = item.IsMap() && item["from"] && item["from"].IsScalar() &&
+                                !item["from"].as<std::string>().empty() &&
+                                (!item["to"] || (item["to"].IsScalar() && !item["to"].as<std::string>().empty()));
                 if (!ok) {
-                    err = file.string() + ": every entry of \"files\" needs \"from\" and \"to\" (spec/68 F68-54a)";
+                    err = file.string() + ": every entry of \"files\" needs \"from\", and \"to\" is a path "
+                          "(spec/68 F68-54a)";
                     return false;
                 }
-                man.files.emplace_back(item["from"].as<std::string>(), item["to"].as<std::string>());
+                man.files.emplace_back(item["from"].as<std::string>(),
+                                       item["to"] ? item["to"].as<std::string>() : std::string());
             }
+        }
+        if (doc["service"]) {                                  // F68-190
+            man.services = aiml::build::jsonText(doc["service"]);
+            std::string why;
+            if (!checkServices(man.services, why)) { err = file.string() + ": " + why; return false; }
         }
     } catch (const std::exception& e) {
         err = file.string() + ": " + e.what();
         return false;
     }
     if (man.name.empty()) { err = file.string() + " has no \"name\""; return false; }
+    return true;
+}
+
+// F68-54a: `files` with its directories and patterns resolved to single files, so the
+// record of an install names every one of them.  Targets are checked here, sources too;
+// nothing is copied.
+bool resolveFiles(const fs::path& srcDir, const Manifest& man, std::vector<detail::FileEntry>& out,
+                  std::string& err) {
+    std::error_code ec;
+    std::map<std::string, std::string> targets;   // target → the source that claimed it
+    auto climbs = [](const std::string& p) {
+        const fs::path path(p);
+        bool up = path.is_absolute();
+        for (const auto& part : path) { up = up || part == ".."; }
+        return up;
+    };
+    for (const auto& entry : man.files) {
+        const std::string& from = entry.first;
+        std::string to = entry.second;
+        if (climbs(from)) {
+            err = "aiml.tool.json: \"from\": \"" + from + "\" — a path inside the project (spec/68 F68-54a)";
+            return false;
+        }
+        std::vector<std::pair<fs::path, std::string>> found;   // file → target
+        const size_t wild = from.find_first_of("*?[");
+        if (wild != std::string::npos) {
+            // The directories from the first wildcard on are kept below `to`.
+            const size_t slash = from.rfind('/', wild);
+            const std::string prefix = slash == std::string::npos ? std::string() : from.substr(0, slash);
+            const fs::path base = prefix.empty() ? srcDir : srcDir / prefix;
+            const std::string under = to.empty() ? prefix : to;
+            const std::vector<std::string> hits = aiml::build::globFiles(srcDir.string(), from);
+            for (const std::string& hit : hits) {
+                found.emplace_back(hit, (fs::path(under) / fs::path(hit).lexically_relative(base)).generic_string());
+            }
+            if (found.empty()) {
+                err = "aiml.tool.json: the pattern '" + from + "' matches no file (spec/68 F68-54a)";
+                return false;
+            }
+        } else if (fs::is_directory(srcDir / from, ec)) {
+            const fs::path base = (srcDir / from).lexically_normal();
+            const std::string under = to.empty() ? from : to;
+            for (auto it = fs::recursive_directory_iterator(base, ec);
+                 !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+                if (it->is_directory(ec)) {
+                    if (it->path().filename() == ".git") { it.disable_recursion_pending(); }
+                    continue;
+                }
+                if (!it->is_regular_file(ec)) { continue; }
+                found.emplace_back(it->path(),
+                                   (fs::path(under) / it->path().lexically_relative(base)).generic_string());
+            }
+            if (found.empty()) {
+                err = "aiml.tool.json: the directory '" + from + "' holds no file (spec/68 F68-54a)";
+                return false;
+            }
+        } else {
+            const fs::path file = srcDir / from;
+            if (!fs::is_regular_file(file, ec)) {
+                err = "aiml.tool.json names the file '" + from + "', but there is no " + file.string() +
+                      " (spec/68 F68-54a)";
+                return false;
+            }
+            if (to.empty()) { to = from; }
+            else if (to.back() == '/') { to += file.filename().string(); }
+            found.emplace_back(file, to);
+        }
+        for (const auto& f : found) {
+            const fs::path norm = fs::path(f.second).lexically_normal();
+            const std::string rel = norm.generic_string();
+            // The two files that say what the venv is and whom it trusts are nobody's to bring.
+            if (climbs(f.second) || rel.empty() || rel == "." || rel.back() == '/' || rel == "env" ||
+                rel == "kontor.env") {
+                err = "aiml.tool.json: \"to\": \"" + entry.second + "\" — a file goes inside the venv, and env "
+                      "and kontor.env are the venv's own (spec/68 F68-54a)";
+                return false;
+            }
+            const auto claim = targets.emplace(rel, f.first.string());
+            if (!claim.second) {
+                err = "aiml.tool.json places two files at " + rel + ": " + claim.first->second + " and " +
+                      f.first.string() + " (spec/68 F68-54a)";
+                return false;
+            }
+            out.push_back({f.first, rel});
+        }
+    }
     return true;
 }
 
@@ -618,17 +707,14 @@ void dropFiles(const fs::path& root, const Record& rec, const std::map<std::stri
         fs::path at = root / rel;
         if (fs::is_directory(at, ec)) { fs::remove_all(at, ec); }
         else { fs::remove(at, ec); }
-        // F68-54a: a file placed outside bin/ and lib/ takes the directories it
-        // leaves empty with it, up to the venv root.
-        const fs::path relPath(rel);
-        const std::string first = relPath.empty() ? std::string() : relPath.begin()->string();
-        if (first != "bin" && first != "lib" && first != "assets") {
-            fs::path dir = at.parent_path();
-            while (dir != root && dir.string().size() > root.string().size() &&
-                   fs::is_directory(dir, ec) && fs::is_empty(dir, ec)) {
-                fs::remove(dir, ec);
-                dir = dir.parent_path();
-            }
+        // F68-54a: a placed file takes the directories it leaves empty with it, up to the
+        // venv's own ones.
+        fs::path dir = at.parent_path();
+        while (dir != root && dir != root / "bin" && dir != root / "lib" && dir != root / "lib" / "aiml" &&
+               dir != root / "assets" && dir.string().size() > root.string().size() &&
+               fs::is_directory(dir, ec) && fs::is_empty(dir, ec)) {
+            fs::remove(dir, ec);
+            dir = dir.parent_path();
         }
     }
 }
@@ -681,6 +767,86 @@ int32_t cmdRemove(const fs::path& root, const std::string& name) {
     return ret_val;
 }
 
+// ── §3.1: <venv>/kontor.env ───────────────────────────────────────────────
+//
+// A venv with this file knows one kontor, and only that one (F68-180/181).  The token
+// stays in this process: it is sent to kontor and to nobody else, and no program aiml
+// starts (a build, a hook) finds it in its environment because of this file.
+
+struct KontorEnv {
+    bool present = false;
+    std::string url;
+    std::string token;
+};
+KontorEnv gKontor;
+
+std::string kontorToken() {
+    std::string ret_val = gKontor.token;
+    if (!gKontor.present) {
+        const char* const v = std::getenv("KONTOR_TOKEN");
+        ret_val = v != nullptr ? v : "";
+    }
+    return ret_val;
+}
+
+// KEY=value lines, `export ` and one pair of quotes allowed, # comments.  Nothing is expanded.
+bool loadKontorEnv(const fs::path& root, std::string& err) {
+    gKontor = KontorEnv{};
+    const fs::path file = root / "kontor.env";
+    std::error_code ec;
+    if (!fs::exists(file, ec)) { return true; }
+    std::ifstream in(file);
+    if (!in) { err = "cannot read " + file.string() + " (spec/68 F68-180)"; return false; }
+    std::string ca;
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && aiml::ascii_isspace(static_cast<unsigned char>(line.back())) != 0) { line.pop_back(); }
+        line.erase(0, std::min(line.find_first_not_of(" \t"), line.size()));
+        if (line.rfind("export ", 0) == 0) { line.erase(0, 7); }
+        const size_t eq = line.find('=');
+        if (line.empty() || line[0] == '#' || eq == std::string::npos) { continue; }
+        std::string value = line.substr(eq + 1);
+        if (value.size() >= 2 && (value[0] == '"' || value[0] == '\'') && value.back() == value[0]) {
+            value = value.substr(1, value.size() - 2);
+        }
+        const std::string key = line.substr(0, eq);
+        if (key == "KONTOR_URL") { gKontor.url = value; }
+        else if (key == "KONTOR_TOKEN") { gKontor.token = value; }
+        else if (key == "KONTOR_CA") { ca = value; }
+    }
+    if (gKontor.url.empty()) {
+        gKontor = KontorEnv{};
+        err = file.string() + " has no KONTOR_URL (spec/68 F68-180)";
+        return false;
+    }
+    gKontor.present = true;
+    if (!ca.empty()) {                                        // relative: next to the file
+        const fs::path caFile = fs::path(ca).is_absolute() ? fs::path(ca) : root / ca;
+        if (!fs::is_regular_file(caFile, ec)) {
+            err = file.string() + ": KONTOR_CA " + caFile.string() + " is not there (spec/68 F68-180)";
+            return false;
+        }
+        static_cast<void>(setenv("AIML_WSS_CA", caFile.c_str(), 1));
+    }
+    const fs::perms others = fs::perms::group_all | fs::perms::others_all;
+    if ((fs::status(file, ec).permissions() & others) != fs::perms::none) {
+        std::cerr << "aiml venv: warning: " << file.string() << " holds a token and others may read it — "
+                     "chmod 600 (spec/68 F68-180)" << std::endl;
+    }
+    return true;
+}
+
+// F68-181: with a kontor.env its kontor is the one, whatever --kontor says.
+std::string chosenKontor(const std::string& given) {
+    if (!gKontor.present) { return given; }
+    auto bare = [](std::string u) { while (!u.empty() && u.back() == '/') { u.pop_back(); } return u; };
+    if (!given.empty() && bare(given) != bare(gKontor.url)) {
+        std::cerr << "aiml venv: --kontor " << given << " is ignored — kontor.env of this venv names "
+                  << gKontor.url << " (spec/68 F68-181)" << std::endl;
+    }
+    return gKontor.url;
+}
+
 // ── §6.1: kontor as a source ──────────────────────────────────────────────
 
 // One request.  `bodyFile` non-empty: the request body is streamed from that
@@ -698,10 +864,10 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     if (u == nullptr) { err = "not a URL: " + url; return false; }
     void* const req = aiml_http_new_request(method.c_str(), u);
     if (req == nullptr) { err = "cannot build a request for " + url; return false; }
-    const char* const token = kontorAuth ? std::getenv("KONTOR_TOKEN") : nullptr;   // never to another host
-    if (token != nullptr && *token != 0) {
+    const std::string token = kontorAuth ? kontorToken() : std::string();   // never to another host
+    if (!token.empty()) {
         aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
-                          (std::string("Bearer ") + token).c_str());
+                          ("Bearer " + token).c_str());
     }
     for (const auto& h : headers) {
         aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), h.first.c_str(), h.second.c_str());
@@ -896,7 +1062,7 @@ int32_t cmdInstallAllPath(const fs::path& root, const std::string& pathArg) {
             }
             Manifest man;
             std::string err;
-            if (!readManifest(t, man, err)) {
+            if (!venv::readManifest(t, man, err)) {
                 std::cout << "  ! " << t.filename().string() << ": " << err << std::endl;
                 ++failed;
                 continue;
@@ -984,10 +1150,13 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
 
     Manifest man;
     std::string err;
-    if (!readManifest(srcDir, man, err)) { return fail(err); }
+    if (!venv::readManifest(srcDir, man, err)) { return fail(err); }
     if (man.name != name) {
         return fail("aiml.tool.json in " + srcDir.string() + " is for '" + man.name +
                     "', not '" + name + "'");
+    }
+    if (name == "aiml") {
+        return fail("aiml is the venv's own compiler — `aiml venv update` replaces it (spec/68 §10)");
     }
     if (!configsUseVenv(srcDir, err)) { return fail(err); }
     if (man.programs.empty() && man.libraries.empty() && man.package.empty() && man.files.empty()) {
@@ -1071,10 +1240,8 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
     // F68-58a: what a placed program or library loads from the build cache comes
     // along into lib/, under the name the loader asks for.
     {
-        fs::path cache;
-        const char* const ec_env = std::getenv("EXODUS_CACHE");
-        cache = ec_env != nullptr && *ec_env != 0 ? fs::weakly_canonical(fs::absolute(ec_env), ec)
-                                  : fs::weakly_canonical(srcDir / "__exodus_cache", ec);
+        // The build above ran with this venv's aiml, so its cache is the venv's (F68-2).
+        fs::path cache = fs::weakly_canonical(root / "__exodus_cache", ec);
         std::map<std::string, fs::path> wanted;   // SONAME → real file
         bool askedLdd = false;
         bool haveLdd = true;
@@ -1156,56 +1323,56 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
         }
     }
 
-    // F68-54a: the other build outputs.  Checked as a whole before anything is placed.
+    // F68-54a: the other files.  Checked as a whole before anything is placed.  A file the
+    // venv has already is never overwritten: it stays, and other bytes get a warning.
     std::vector<std::pair<fs::path, fs::path>> fileCopies;   // from → to
     {
-        std::vector<std::string> targets;
-        for (const auto& entry : man.files) {
-            const std::string& fromRel = entry.first;
-            const std::string& toRel = entry.second;
-            fs::path from = srcDir / fromRel;
-            if (fs::path(fromRel).is_absolute() || !fs::is_regular_file(from, ec)) {
-                return fail("aiml.tool.json names the file '" + fromRel + "', but the build left no file " +
-                            from.string() + " (spec/68 F68-54a)");
+        std::vector<detail::FileEntry> entries;
+        if (!venv::resolveFiles(srcDir, man, entries, err)) { return fail(err); }
+        const auto me = recs.find(name);
+        for (const detail::FileEntry& f : entries) {
+            if (std::find(placed.begin(), placed.end(), f.rel) != placed.end()) {
+                return fail("aiml.tool.json places two files at " + f.rel + " (spec/68 F68-54a)");
             }
-            std::string target = toRel;
-            if (!target.empty() && target.back() == '/') { target += from.filename().string(); }
-            const fs::path norm = fs::path(target).lexically_normal();
-            const std::string first = norm.empty() ? std::string() : norm.begin()->string();
-            bool refused = fs::path(toRel).is_absolute() || norm.empty() || first == ".." || first == "." ||
-                           first == "bin" || first == "lib" || first == "assets" || norm == fs::path("env");
-            for (const auto& part : fs::path(target)) {
-                if (part == "..") { refused = true; }
-            }
-            if (refused) {
-                return fail("aiml.tool.json: \"to\": \"" + toRel + "\" — a file goes inside the venv, outside "
-                            "bin/, lib/, assets/ and env (spec/68 F68-54a)");
-            }
-            const std::string rel = norm.generic_string();
-            if (std::find(targets.begin(), targets.end(), rel) != targets.end()) {
-                return fail("aiml.tool.json places two files at " + rel + " (spec/68 F68-54a)");
-            }
-            targets.push_back(rel);
-            fs::path to = root / rel;
-            if (fs::exists(to, ec) || fs::is_symlink(to, ec)) {
-                std::string owner;
-                for (const auto& r : recs) {
-                    if (std::find(r.second.files.begin(), r.second.files.end(), rel) != r.second.files.end()) {
-                        owner = r.first;
-                    }
-                }
-                if (owner.empty()) {
-                    return fail(rel + " is in the venv already and no install placed it — not overwritten "
-                                "(spec/68 F68-54a)");
-                }
-                if (owner != name) {
-                    return fail(rel + " was placed by '" + owner + "' — " + name + " cannot place it too "
-                                "(spec/68 F68-54a)");
+            const fs::path to = root / f.rel;
+            const bool mine = me != recs.end() &&
+                std::find(me->second.files.begin(), me->second.files.end(), f.rel) != me->second.files.end();
+            std::string owner;
+            for (const auto& r : recs) {
+                if (r.first != name &&
+                    std::find(r.second.files.begin(), r.second.files.end(), f.rel) != r.second.files.end()) {
+                    owner = r.first;
                 }
             }
-            fileCopies.emplace_back(from, to);
-            placed.push_back(rel);
+            const bool there = fs::exists(to, ec) || fs::is_symlink(to, ec);
+            if (there && (!mine || !owner.empty())) {
+                const bool same = fs::is_regular_file(to, ec) &&
+                                  sha256File(to.string()) == sha256File(f.from.string());
+                if (!same) {
+                    std::cerr << "aiml venv: warning: " << f.rel << " is in the venv already"
+                              << (owner.empty() ? std::string() : " (placed by '" + owner + "')")
+                              << " with other contents — it stays, " << name << " does not get its own "
+                                 "(spec/68 F68-54a)" << std::endl;
+                } else if (!owner.empty()) {
+                    placed.push_back(f.rel);                 // shared: it goes with the last of them
+                }
+                continue;
+            }
+            // A directory of this name, or a file where a directory is needed, cannot be placed over.
+            for (fs::path dir = to.parent_path(); dir != root && dir.string().size() > root.string().size();
+                 dir = dir.parent_path()) {
+                if (fs::exists(dir, ec) && !fs::is_directory(dir, ec)) {
+                    return fail("aiml.tool.json: " + f.rel + " needs the directory " + dir.string() +
+                                ", which is a file (spec/68 F68-54a)");
+                }
+            }
+            fileCopies.emplace_back(f.from, to);
+            placed.push_back(f.rel);
         }
+    }
+    // F68-190: the declared services stay in the venv, for `aiml venv service`.
+    if (!man.services.empty()) {
+        placed.push_back(fs::relative(serviceFile(root, name), root, ec).generic_string());
     }
 
     // The old copy goes only now, after the build worked (F68-57).
@@ -1231,6 +1398,11 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
         const bool runnable = (fs::status(cp.first, ec).permissions() & perms::owner_exec) != perms::none;
         if (!installFile(cp.first, cp.second, runnable ? exec : data, err)) { return fail(err); }
     }
+    if (!man.services.empty()) {
+        const fs::path at = serviceFile(root, name);
+        fs::create_directories(at.parent_path(), ec);
+        if (!writeText(at, man.services + "\n", err)) { return fail(err); }
+    }
     if (!pkgFrom.empty()) {
         fs::path pkgTo = root / "lib" / "aiml" / name;
         std::vector<fs::path> outputs;
@@ -1254,6 +1426,9 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
     std::cout << "installed " << name;
     if (!man.version.empty()) { std::cout << " " << man.version; }
     std::cout << " into " << root.string() << " (" << placed.size() << " entries)" << std::endl;
+    if (!man.services.empty()) {
+        std::cout << "  it declares services: aiml venv service install " << name << std::endl;
+    }
     return 0;
 }
 
@@ -1325,8 +1500,7 @@ bool stageTracked(const fs::path& repo, const fs::path& stage, std::vector<std::
 int32_t cmdPublish(const std::string& wantName, const std::string& pathArg, const std::string& kontorUrl,
                bool overwrite) {
     if (kontorUrl.empty()) { return fail("publish needs a target: --kontor <url> (spec/68 §6.3)"); }
-    const char* const token = std::getenv("KONTOR_TOKEN");
-    if (token == nullptr || *token == 0) {
+    if (kontorToken().empty()) {
         return fail("publish needs $KONTOR_TOKEN, a kontor token with the role writer (F68-74)");
     }
 
@@ -1337,7 +1511,7 @@ int32_t cmdPublish(const std::string& wantName, const std::string& pathArg, cons
     // F68-70: aiml.tool.json says what the tool is, as it does for install.
     Manifest man;
     std::string err;
-    if (!readManifest(repo, man, err)) { return fail(err); }
+    if (!venv::readManifest(repo, man, err)) { return fail(err); }
     if (man.name.empty() || man.version.empty()) {
         return fail((repo / "aiml.tool.json").string() + " must name both name and version to be published");
     }
@@ -1447,7 +1621,7 @@ int32_t cmdPublish(const std::string& wantName, const std::string& pathArg, cons
     fs::remove_all(work / "stage", ec);
     std::cout << (replacing ? "replaced " : "published ") << man.name << " " << man.version << " (" << files.size()
               << " files, " << size << " bytes, " << digest << ") → " << prefix << "\n"
-              << "  install it with: aiml venv <dir> install " << man.name << " --kontor " << base
+              << "  install it with: aiml venv install " << man.name << " --kontor " << base
               << " --version " << man.version << std::endl;
     return 0;
 }
@@ -1612,33 +1786,6 @@ void checkAssetTree(const fs::path& tree, bool inArchive, AssetIndex& index,
     if (files == 0) { problems.push_back(tree.string() + ": the package holds no file (F68-124)"); }
 }
 
-// F68-123 across packages: every stem of `mine` against the other packages
-// installed in the venv.
-void checkAgainstInstalled(const fs::path& root, const std::string& name, const AssetIndex& mine,
-                           std::vector<std::string>& problems) {
-    std::error_code ec;
-    fs::path dir = assetDir(root);
-    if (!fs::is_directory(dir, ec)) { return; }
-    std::vector<fs::path> others;
-    for (const auto& ent : fs::directory_iterator(dir, ec)) {
-        if (ent.is_directory(ec) && ent.path().filename() != name) { others.push_back(ent.path()); }
-    }
-    std::sort(others.begin(), others.end());
-    for (const fs::path& other : others) {
-        AssetIndex theirs;
-        std::vector<std::string> ignored;
-        checkAssetTree(other, false, theirs, ignored);
-        for (const auto& kv : mine) {
-            auto hit = theirs.find(kv.first);
-            if (hit == theirs.end()) { continue; }
-            problems.push_back(name + ": " + kv.second + ": the " +
-                               std::string(AIML::AssetScanner::kind_name(static_cast<AIML::AssetKind>(kv.first.first))) +
-                               " '" + kv.first.second + "' is in the installed package " +
-                               other.filename().string() + " already, as " + hit->second + " (F68-123)");
-        }
-    }
-}
-
 int32_t reportProblems(const std::string& what, const std::vector<std::string>& problems) {
     for (const std::string& p : problems) { std::cerr << "  " << p << std::endl; }
     return fail(what + ": " + std::to_string(problems.size()) + " problem" +
@@ -1662,8 +1809,7 @@ int32_t cmdAssetPublish(const fs::path& root, const std::string& name, const std
         return fail("'" + name + "' is no asset package name: [a-z][a-z0-9]*(_[a-z0-9]+)* (F68-122)");
     }
     if (!assetVersion(version)) { return fail("'" + version + "' is no version (F68-122)"); }
-    const char* const token = std::getenv("KONTOR_TOKEN");
-    if (token == nullptr || *token == 0) {
+    if (kontorToken().empty()) {
         return fail("asset publish needs $KONTOR_TOKEN, a kontor token with the role writer (F68-125)");
     }
     std::error_code ec;
@@ -1673,7 +1819,6 @@ int32_t cmdAssetPublish(const fs::path& root, const std::string& name, const std
     AssetIndex index;
     std::vector<std::string> problems;
     checkAssetTree(dir, false, index, problems);
-    checkAgainstInstalled(root, name, index, problems);
     if (!problems.empty()) { return reportProblems("asset publish " + name + " " + version, problems); }
 
     std::string base = kontorBase(kontorUrl);
@@ -1725,7 +1870,7 @@ int32_t cmdAssetPublish(const fs::path& root, const std::string& name, const std
     }
     std::cout << (replacing ? "replaced " : "published ") << name << " " << version << " (" << index.size()
               << " files, " << size << " bytes, sha256:" << hex << ") → " << url << "\n"
-              << "  install it with: aiml venv <dir> asset install " << name << " --kontor " << base
+              << "  install it with: aiml venv asset install " << name << " --kontor " << base
               << " --version " << version << std::endl;
     return 0;
 }
@@ -1790,7 +1935,6 @@ int32_t cmdAssetInstall(const fs::path& root, const std::string& name, const std
     AssetIndex index;
     std::vector<std::string> problems;
     checkAssetTree(stage, true, index, problems);
-    checkAgainstInstalled(root, name, index, problems);
     if (!problems.empty()) {
         cleanup();
         return reportProblems("asset install " + name, problems);
@@ -1799,7 +1943,7 @@ int32_t cmdAssetInstall(const fs::path& root, const std::string& name, const std
     // Into the venv beside the root (not under assets/, where a compile would
     // see it), then renamed into place; the old tree goes after that.
     fs::path pid = std::to_string(getpid());
-    // spec/68 F68-126a: `aiml venv <dir>` makes lib/aiml/, but a venv unpacked from the release
+    // spec/68 F68-126a: `aiml venv create <dir>` makes lib/aiml/, but a venv unpacked from the release
     // tarball has none (it carries lib/aiml.version, lib/aiml-builtin/, lib/wasm32/, not lib/aiml/)
     // -- and that is how CI consumes the compiler.  Create it before staging into it, else the
     // fs::copy below fails with ENOENT on exactly the venv §9 exists for.
@@ -2082,10 +2226,7 @@ std::string paxRecord(const std::string& key, const std::string& value) {
 
 // One layer entry: `rel` inside the image, read from `src` (a stripped copy or
 // the venv's own file).
-struct LayerEntry {
-    std::string rel;
-    fs::path src;
-};
+using LayerEntry = detail::ArchiveEntry;
 
 bool writeTar(const std::vector<LayerEntry>& entries, const fs::path& tarFile, std::string& err) {
     std::ofstream out(tarFile, std::ios::binary | std::ios::trunc);
@@ -2275,6 +2416,18 @@ int32_t cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::v
     for (auto it = fs::recursive_directory_iterator(root, ec); it != fs::recursive_directory_iterator();
          it.increment(ec)) {
         if (ec) { return fail("cannot walk " + root.string() + ": " + ec.message()); }
+        // F68-2: the venv's caches are this machine's, never part of the image.
+        if (it.depth() == 0 && (it->path().filename() == "__aiml_cache" || it->path().filename() == "__exodus_cache")) {
+            it.disable_recursion_pending();
+            continue;
+        }
+        // F68-182: kontor.env holds a token.  It never goes into an image, under no name a copy
+        // or an editor gives it either.
+        if (it.depth() == 0 && it->path().filename().string().find("kontor.env") != std::string::npos) {
+            std::cout << "left out " << it->path().filename().string() << " (spec/68 F68-182)" << std::endl;
+            if (it->is_directory(ec)) { it.disable_recursion_pending(); }
+            continue;
+        }
         rels.push_back(fs::relative(it->path(), root, ec).generic_string());
     }
     std::sort(rels.begin(), rels.end());
@@ -2381,7 +2534,7 @@ bool fetchOci(const std::string& base, const std::string& tag, const fs::path& a
     std::string body;
     std::string err;
     if (!httpCall("GET", base + "/v2/aiml/manifests/" + tag, {}, manFile, status, body, err,
-                  {{"Accept", "application/vnd.oci.image.manifest.v1+json"}}, false)) { why = err; return false; }
+                  {{"Accept", "application/vnd.oci.image.manifest.v1+json"}})) { why = err; return false; }
     if (status != 200) { why = "aiml:" + tag + ": HTTP " + std::to_string(status); return false; }
     std::vector<std::string> digests;
     try {
@@ -2397,7 +2550,7 @@ bool fetchOci(const std::string& base, const std::string& tag, const fs::path& a
         fs::path blob = cacheRoot() / "venv_oci_blobs" / (d.substr(7) + ".tar.gz");
         fs::create_directories(blob.parent_path(), ec);
         if (sha256File(blob.string()) != d.substr(7)) {
-            if (!httpCall("GET", base + "/v2/aiml/blobs/" + d, {}, blob, status, body, err, {}, false)) { why = err; return false; }
+            if (!httpCall("GET", base + "/v2/aiml/blobs/" + d, {}, blob, status, body, err)) { why = err; return false; }
             if (status != 200) { why = d + ": HTTP " + std::to_string(status); return false; }
             if (sha256File(blob.string()) != d.substr(7)) { why = d + ": the bytes do not match"; return false; }
         }
@@ -2407,14 +2560,74 @@ bool fetchOci(const std::string& base, const std::string& tag, const fs::path& a
     return true;
 }
 
+// The release tags of the image `aiml` in kontor (F68-181); commits and pointers such as
+// selfbuild-seed are no versions.
+bool kontorReleases(const std::string& base, std::vector<std::pair<std::vector<long>, std::string>>& out,
+                    std::string& err) {
+    const std::string url = base + "/v2/aiml/tags/list";
+    std::string body;
+    if (!httpGet(url, {}, body, err)) { return false; }
+    try {
+        const YAML::Node doc = YAML::Load(body);
+        const std::vector<std::string> tags = strList(doc["tags"]);
+        for (const std::string& tag : tags) {
+            std::vector<long> v;
+            if (tag.size() > 1 && tag[0] == 'v' && parseVersion(tag, v)) { out.emplace_back(v, tag); }
+        }
+    } catch (const std::exception& e) {
+        err = url + ": " + e.what();
+        return false;
+    }
+    return true;
+}
+
+// F68-174: a package file → its tree.  `top` is the one directory in it, or the tree itself
+// when bin/ or lib/ lie at its root (the form kontor's generic store keeps).
+bool unpackPackage(const fs::path& archive, const fs::path& tree, fs::path& top, std::string& hex,
+                   std::string& err) {
+    std::error_code ec;
+    hex = sha256File(archive.string());
+    if (hex.empty()) { err = "cannot read " + archive.string(); return false; }
+    const fs::path sumFile = archive.string() + ".sha256";
+    if (fs::is_regular_file(sumFile, ec)) {
+        std::string want = firstLine(sumFile);
+        want = want.substr(0, want.find_first_of(" \t"));
+        if (want != hex) {
+            err = archive.filename().string() + " has sha256 " + hex + ", its .sha256 says " + want +
+                  " — nothing changed (F68-132)";
+            return false;
+        }
+    }
+    fs::remove_all(tree, ec);
+    fs::create_directories(tree, ec);
+    if (ec) { err = "cannot make " + tree.string() + ": " + ec.message(); return false; }
+    if (aiml_compress_untar(archive.string().c_str(), tree.string().c_str()) != 0) {
+        err = archive.string() + ": not a readable tar.gz (F68-132)";
+        return false;
+    }
+    top = tree;
+    if (!fs::is_directory(tree / "bin", ec) && !fs::is_directory(tree / "lib", ec)) {
+        std::vector<fs::path> entries;
+        for (const auto& ent : fs::directory_iterator(tree, ec)) { entries.push_back(ent.path()); }
+        if (entries.size() != 1 || !fs::is_directory(entries[0], ec)) {
+            err = archive.string() + " unpacks to " + std::to_string(entries.size()) +
+                  " entries — one directory is expected (F68-132)";
+            return false;
+        }
+        top = entries[0];
+    }
+    return true;
+}
+
 int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const std::string& githubRepo,
-              const std::string& kontorUrl, bool checkOnly) {
+              const std::string& kontorUrl, const std::string& pathArg, bool checkOnly) {
     std::error_code ec;
     std::string err;
-    if (!kontorUrl.empty() && wantVersion.empty()) {
+    if (!kontorUrl.empty() && wantVersion.empty() && !gKontor.present) {
         return fail("update --kontor needs --version <v> — kontor's generic store has no listing (F68-130)");
     }
-    if (!kontorUrl.empty() && !githubRepo.empty()) { return usage(); }
+    const int32_t sources = (kontorUrl.empty() ? 0 : 1) + (githubRepo.empty() ? 0 : 1) + (pathArg.empty() ? 0 : 1);
+    if (sources > 1) { return usage(); }
 
     // F68-131: the venv's version and its major.
     std::string current = firstLine(root / "lib" / "aiml.version");
@@ -2426,7 +2639,7 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
     if (!want_ok) {
         return fail("'" + wantVersion + "' is no version (F68-116)");
     }
-    if (!released && wantVersion.empty()) {
+    if (!released && wantVersion.empty() && pathArg.empty()) {
         return fail(root.string() + " has no released version (" +
                     (current.empty() ? std::string("no lib/aiml.version") : current) +
                     ") — name the release to take with --version <v> (F68-131)");
@@ -2440,7 +2653,29 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
     std::string archiveUrl;
     std::string sumUrl;
     std::string source;
-    if (kontorUrl.empty()) {
+    fs::path archive;                                      // --path: the file itself (F68-174)
+    fs::path rel;
+    std::string hex;
+    if (!pathArg.empty()) {
+        archive = fs::weakly_canonical(fs::absolute(pathArg), ec);
+        if (ec || !fs::is_regular_file(archive, ec)) { return fail("--path " + pathArg + ": no such file"); }
+        if (!unpackPackage(archive, cacheRoot() / "venv_update" / "_path" / "tree", rel, hex, err)) { return fail(err); }
+        tag = firstLine(rel / "lib" / "aiml.version");
+        std::vector<long> fileV;
+        if (!parseVersion(tag, fileV)) {
+            return fail(archive.string() + " is no package of aiml: " +
+                        (tag.empty() ? "it has no lib/aiml.version" : "lib/aiml.version says '" + tag + "'") +
+                        " (F68-174)");
+        }
+        if (!wantVersion.empty() && cmpVersion(fileV, wantV) != 0) {
+            return fail(archive.string() + " is " + tag + ", not " + wantVersion + " (F68-174)");
+        }
+        if (released && fileV[0] != curV[0]) {
+            return fail(tag + " is of major " + std::to_string(fileV[0]) + ", the venv of major " +
+                        std::to_string(curV[0]) + " — another major is a new venv, not an update (F68-131)");
+        }
+        source = "path:" + archive.string();
+    } else if (kontorUrl.empty()) {
         std::string repo = githubRepo.empty() ? "Pymann/aiml" : githubRepo;
         std::vector<GithubRelease> rels;
         if (!githubReleases(repo, rels, err)) { return fail(err); }
@@ -2473,6 +2708,25 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
         source = "github:" + repo;
     } else {
         tag = wantVersion;
+        if (tag.empty()) {                                 // F68-181: the newest of the venv's major
+            std::vector<std::pair<std::vector<long>, std::string>> rels;
+            if (!kontorReleases(kontorBase(kontorUrl), rels, err)) { return fail(err); }
+            const std::pair<std::vector<long>, std::string>* pick = nullptr;
+            for (const auto& one : rels) {
+                if (one.first[0] != curV[0]) { continue; }
+                if (pick == nullptr || cmpVersion(one.first, pick->first) > 0) { pick = &one; }
+            }
+            if (pick == nullptr) {
+                return fail("no release of major " + std::to_string(curV[0]) + " in kontor at " +
+                            kontorBase(kontorUrl) + " (F68-131)");
+            }
+            if (cmpVersion(pick->first, curV) <= 0) {
+                std::cout << root.string() << " is up to date: " << current << " (newest of major " << curV[0]
+                          << " in kontor: " << pick->second << ")" << std::endl;
+                return 0;
+            }
+            tag = pick->second;
+        }
         archiveUrl = kontorBase(kontorUrl) + "/generic/aiml/" + tag + "/aiml-x86_64-linux.tar.gz";
         source = "kontor:" + kontorBase(kontorUrl);
     }
@@ -2482,13 +2736,13 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
         return 0;
     }
 
+    if (pathArg.empty()) {
     // F68-132: into the cache, checked, unpacked.
     fs::path at = cacheRoot() / "venv_update" / tag;
     fs::create_directories(at, ec);
     if (ec) { return fail("cannot make " + at.string() + ": " + ec.message()); }
-    fs::path archive = at / (kontorUrl.empty() ? "aiml-" + tag + "-linux-x86_64.tar.gz" : "aiml-x86_64-linux.tar.gz");
+    archive = at / (kontorUrl.empty() ? "aiml-" + tag + "-linux-x86_64.tar.gz" : "aiml-x86_64-linux.tar.gz");
     fs::path tree = at / "tree";
-    std::string hex;
     bool fromOci = false;
     if (!kontorUrl.empty()) {                              // F68-153: the image first
         std::string why;
@@ -2501,7 +2755,10 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
         }
     }
     if (!fromOci) {
-    if (!fetchTo(archiveUrl, archive, err)) { return fail(err); }
+    // kontor gets its token (F68-63), GitHub never.
+    std::string unused;
+    const bool got = kontorUrl.empty() ? fetchTo(archiveUrl, archive, err) : httpGet(archiveUrl, archive, unused, err);
+    if (!got) { return fail(err); }
     hex = sha256File(archive.string());
     if (hex.empty()) { return fail("cannot read back " + archive.string()); }
     if (!sumUrl.empty()) {
@@ -2520,7 +2777,7 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
         return fail(archive.string() + ": not a readable tar.gz (F68-132)");
     }
     }
-    fs::path rel = tree;
+    rel = tree;
     if (kontorUrl.empty()) {
         std::vector<fs::path> top;
         for (const auto& ent : fs::directory_iterator(tree, ec)) { top.push_back(ent.path()); }
@@ -2529,6 +2786,7 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
                         " entries — one directory is expected (F68-132)");
         }
         rel = top[0];
+    }
     }
     if (!fs::is_regular_file(rel / "bin" / "aiml", ec) || !fs::is_regular_file(rel / "lib" / "libaiml.so", ec)) {
         return fail(archive.string() + " has no bin/aiml and lib/libaiml.so (F68-132)");
@@ -2617,7 +2875,66 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
     return 0;
 }
 
+// ── §3.2: the venv's environment ──────────────────────────────────────────
+
+// What AIML_VENV was before enterOwnVenv() looked at it.
+std::string gStartVenv;
+
+void setVenvEnv(const fs::path& root) {
+    const std::string bin = (root / "bin").string();
+    const char* const old = std::getenv("PATH");
+    const std::string path = old != nullptr ? old : "";
+    static_cast<void>(setenv("AIML_VENV", root.c_str(), 1));
+    static_cast<void>(setenv("AIML", (bin + "/aiml").c_str(), 1));
+    if (path != bin && path.rfind(bin + ":", 0) != 0) {
+        static_cast<void>(setenv("PATH", (path.empty() ? bin : bin + ":" + path).c_str(), 1));
+    }
+}
+
+// F68-186: a new shell with everything the old one exported, in the venv this aiml lies in.
+int32_t cmdActivate() {
+    const std::string root = ownRoot();
+    if (root.empty()) {
+        return fail("activate: this aiml lies in no venv — run <venv>/bin/aiml venv activate (spec/68 F68-186)");
+    }
+    const char* const marker = std::getenv("AIML_VENV_SHELL");
+    if (marker != nullptr && root == marker && gStartVenv == root) {
+        std::cout << root << " is active in this shell already — leave it with exit" << std::endl;
+        return 0;
+    }
+    setVenvEnv(root);
+    static_cast<void>(setenv("AIML_VENV_SHELL", root.c_str(), 1));
+    const char* const sh = std::getenv("SHELL");
+    const std::string shell = sh != nullptr && *sh != 0 ? sh : "/bin/sh";
+    std::cout << root << " is active — leave it with exit" << std::endl;
+    static_cast<void>(execlp(shell.c_str(), shell.c_str(), static_cast<char*>(nullptr)));
+    return fail("activate: cannot start " + shell + " ($SHELL)");
+}
+
 }  // namespace
+
+// F68-185: an aiml in a venv gives itself — and with that everything it starts — the venv's
+// environment.  Another venv's is replaced as a whole; in its own, what the caller set stays.
+void enterOwnVenv() {
+    const char* const v = std::getenv("AIML_VENV");
+    gStartVenv = v != nullptr ? v : "";
+    const std::string root = ownRoot();
+    if (root.empty()) { return; }
+    std::error_code ec;
+    const bool other = !gStartVenv.empty() && !fs::equivalent(gStartVenv, root, ec);
+    const char* const a = std::getenv("AIML");
+    const std::string compiler = a != nullptr ? a : "";
+    const char* const p = std::getenv("PATH");
+    const std::string path = p != nullptr ? p : "";
+    setVenvEnv(root);
+    if (!other) {
+        if (!compiler.empty()) { static_cast<void>(setenv("AIML", compiler.c_str(), 1)); }
+        const std::string bin = (fs::path(root) / "bin").string();
+        if ((":" + path + ":").find(":" + bin + ":") != std::string::npos) {
+            static_cast<void>(setenv("PATH", path.c_str(), 1));
+        }
+    }
+}
 
 std::string ownRoot() {
     static const std::string root = [] {
@@ -2631,13 +2948,70 @@ std::string ownRoot() {
     return root;
 }
 
-std::string ownAssetRoot() {
-    std::string root = ownRoot();
+// F68-121: the project a compile in this working directory belongs to — `name` of
+// aiml.tool.json, else of exodus.json; "" when neither names one.
+std::string projectName() {
     std::string ret_val = "";
-    if (!root.empty()) {
+    for (const char* const file : {"aiml.tool.json", "exodus.json"}) {
         std::error_code ec;
-        fs::path dir = fs::path(root) / "assets";
-        ret_val = fs::is_directory(dir, ec) ? dir.string() : std::string();
+        if (!fs::is_regular_file(file, ec)) { continue; }
+        try {
+            const YAML::Node doc = YAML::LoadFile(file);   // JSON is YAML
+            if (doc.IsMap() && doc["name"] && doc["name"].IsScalar()) { ret_val = doc["name"].Scalar(); }
+        } catch (const std::exception&) {}                 // who builds that file reports it
+        if (!ret_val.empty()) { break; }
+    }
+    return ret_val;
+}
+
+// F68-121: <venv>/assets/<project>, "" when the venv has no such package.
+std::string projectAssetRoot(const std::string& venvRoot) {
+    std::string ret_val = "";
+    if (!venvRoot.empty()) {
+        const std::string project = projectName();
+        std::error_code ec;
+        const fs::path dir = assetDir(venvRoot) / project;
+        // A package name only: "..", "a/b" or "" never leave <venv>/assets.
+        if (assetPackageName(project) && fs::is_directory(dir, ec)) { ret_val = dir.string(); }
+    }
+    return ret_val;
+}
+
+std::string ownAssetRoot() {
+    const std::string root = ownRoot();
+    static bool told = false;
+    if (!root.empty() && !told && projectName().empty()) {
+        std::error_code ec;
+        const fs::path dir = assetDir(root);
+        if (fs::is_directory(dir, ec) && !fs::is_empty(dir, ec)) {
+            told = true;
+            std::cerr << "aiml: no project name here (aiml.tool.json or exodus.json) — no asset package of "
+                      << dir.string() << " is used (spec/68 F68-121)" << std::endl;
+        }
+    }
+    return projectAssetRoot(root);
+}
+
+namespace {
+
+// F68-2: <venv>/<name> when this aiml lies in a venv, else $<var>, else <name>.
+std::string cacheDir(const char* var, const char* name) {
+    const std::string root = ownRoot();
+    if (!root.empty()) { return (fs::path(root) / name).string(); }
+    const char* const env = std::getenv(var);
+    return env != nullptr && *env != 0 ? std::string(env) : std::string(name);
+}
+
+}  // namespace
+
+std::string aimlCacheDir() { return cacheDir("AIML_CACHE", "__aiml_cache"); }
+std::string exodusCacheDir() {
+    std::string ret_val = cacheDir("EXODUS_CACHE", "__exodus_cache");
+    // An aiml outside a venv (a build tree) with a venv active builds against that
+    // venv's pinned packages, so a checkout carries no __exodus_cache of its own.
+    if (ret_val == "__exodus_cache") {
+        const char* const v = std::getenv("AIML_VENV");
+        if (v != nullptr && *v != 0 && isVenv(v)) { ret_val = (fs::path(v) / "__exodus_cache").string(); }
     }
     return ret_val;
 }
@@ -2711,9 +3085,13 @@ int32_t runProgram(const std::vector<std::string>& args, const std::string& cwd,
     return runProg(args, cwd.empty() ? fs::path() : fs::path(cwd), env, out);
 }
 
-bool download(const std::string& url, const std::string& toFile, std::string& err) {
-    std::string body;
-    return httpGet(url, fs::path(toFile), body, err);
+bool download(const std::string& url, const std::string& toFile, std::string& err, bool kontorAuth) {
+    int32_t status = 0;
+    std::string answer;
+    // F68-63: KONTOR_TOKEN only when the caller says the URL is kontor's.
+    if (!httpCall("GET", url, {}, fs::path(toFile), status, answer, err, {}, kontorAuth)) { return false; }
+    if (status != 200) { err = url + ": HTTP " + std::to_string(status); return false; }
+    return true;
 }
 
 std::string sha256File(const std::string& path) {
@@ -2721,7 +3099,7 @@ std::string sha256File(const std::string& path) {
     return hex != nullptr ? std::string(hex) : std::string();
 }
 
-// ── §12: fetching pinned apt packages — `aiml venv <dir> deps fetch` ────────
+// ── §12: fetching pinned apt packages — `aiml venv deps fetch` ────────
 // F68-154..158.  The build cache (__exodus_cache) pins each apt dependency by name,
 // arch, version and sha256.  The former Python tool downloaded with `apt-get
 // download`, which only sees versions still in the mirror index; Ubuntu drops
@@ -2858,10 +3236,8 @@ static int32_t cmdDepsFetch(const fs::path& root,
     fs::path cache;
     if (!cacheArg.empty()) {
         cache = fs::absolute(cacheArg, ec);
-    } else if (const char* const env = std::getenv("EXODUS_CACHE"); env != nullptr && *env != 0) {
-        cache = fs::absolute(env, ec);
     } else {
-        cache = root / "__exodus_cache";
+        cache = root / "__exodus_cache";      // F68-2: the venv's own, nowhere else
     }
     fs::create_directories(cache, ec);
     if (ec) { return fail("cannot make the cache " + cache.string() + ": " + ec.message()); }
@@ -2976,7 +3352,10 @@ int32_t command(int32_t argc, char** argv) {
     std::vector<std::string> configArgs;   // §12/§13: --config (repeatable)
     std::string cacheArg;                   // §12: --cache
     std::string outputArg;                  // §13: cdb -o/--output
-    for (int32_t i = 0; i < argc; ++i) {
+    if (argc > 0 && std::string(argv[0]) == "activate") { return argc == 1 ? cmdActivate() : usage(); }
+    const bool service = argc > 0 && std::string(argv[0]) == "service";   // §16: its own arguments
+    if (service) { verb = "service"; }
+    for (int32_t i = 0; i < (service ? 0 : argc); ++i) {
         std::string arg = argv[i];
         if (arg == "--runtime" && i + 1 < argc) { ++i; runtimeArg = argv[i]; }
         else if (arg == "--oci") { oci = true; }                                // §11
@@ -2996,29 +3375,65 @@ int32_t command(int32_t argc, char** argv) {
         else if (arg == "--cache" && i + 1 < argc) { ++i; cacheArg = argv[i]; }              // §12
         else if ((arg == "-o" || arg == "--output") && i + 1 < argc) { ++i; outputArg = argv[i]; }  // §13
         else if (!arg.empty() && arg[0] != '-') {
-            if (dirArg.empty()) { dirArg = arg; }
-            else if (verb.empty()) { verb = arg; }
+            // F68-3: `create <dir>` is the only form that names a directory.
+            if (verb.empty()) { verb = arg; }
+            else if (verb == "create" && dirArg.empty()) { dirArg = arg; }
             else if ((verb == "asset" || verb == "deps") && sub.empty()) { sub = arg; }   // §9/§12: <verb> <sub> [<name>]
-            else if (name.empty()) { name = arg; }
+            else if (verb != "create" && name.empty()) { name = arg; }
             else { return usage(); }
         }
         else { return usage(); }
     }
-    if (dirArg.empty()) { return usage(); }
+    if (verb.empty()) { return usage(); }
 
     std::error_code ec;
-    fs::path root = fs::weakly_canonical(fs::absolute(dirArg), ec);
-    if (ec) { return fail("cannot resolve " + dirArg + ": " + ec.message()); }
-    if (root.string().find('\'') != std::string::npos) {
-        return fail("a venv path must not contain a single quote: " + root.string());
+    if (verb == "create") {                                  // §2
+        if (dirArg.empty()) { return usage(); }
+        fs::path root = fs::weakly_canonical(fs::absolute(dirArg), ec);
+        if (ec) { return fail("cannot resolve " + dirArg + ": " + ec.message()); }
+        if (root.string().find('\'') != std::string::npos) {
+            return fail("a venv path must not contain a single quote: " + root.string());
+        }
+        return createVenv(root, runtimeArg);
+    }
+    if (!runtimeArg.empty()) { return usage(); }             // --runtime: create only
+    static const std::array<const char*, 8> kVerbs = {"install", "publish", "list", "remove", "asset", "deps", "cdb",
+                                                     "service"};
+    if (verb != "update" && std::find(kVerbs.begin(), kVerbs.end(), verb) == kVerbs.end()) {
+        std::cerr << "aiml venv: unknown subcommand '" << verb << "' — a venv is made with "
+                     "`aiml venv create " << verb << "`" << std::endl;
+        return usage();
     }
 
-    if (verb.empty()) { return createVenv(root, runtimeArg); }
-
-    // §6 works ON a venv, so there has to be one.
-    if (!isVenv(root)) {
-        return fail(root.string() + " is not a venv — create it with `aiml venv " + dirArg + "`");
+    // F68-3: every other subcommand works on the ACTIVE venv: $AIML_VENV, else the
+    // venv this aiml lies in.
+    fs::path root;
+    // What the caller said counts here, not what enterOwnVenv() made of it (F68-185): a verb
+    // must not work on another venv than the one AIML_VENV names.
+    if (const std::string& v = gStartVenv; !v.empty()) {
+        root = fs::weakly_canonical(fs::absolute(v), ec);
+        if (ec || !isVenv(root)) {
+            return fail("AIML_VENV=" + v + " is not a venv — activate one with `. <venv>/env` "
+                        "or create it with `aiml venv create <dir>`");
+        }
+    } else if (!ownRoot().empty()) {
+        root = ownRoot();
+    } else {
+        return fail("no active venv — activate one with `. <venv>/env` "
+                    "(or create it with `aiml venv create <dir>`)");
     }
+    gActiveRoot = root;                                      // F68-2: its caches are its own,
+    // for what runs in this process (cdb) and what it starts, too
+    static_cast<void>(setenv("AIML_CACHE", (root / "__aiml_cache").c_str(), 1));
+    static_cast<void>(setenv("EXODUS_CACHE", (root / "__exodus_cache").c_str(), 1));
+    if (service) { return serviceCommand(root, std::vector<std::string>(&argv[1], &argv[argc])); }
+    // F68-180/181: the venv's own kontor, for everything that asks kontor and names no other source.
+    std::string kontorErr;
+    if (!loadKontorEnv(root, kontorErr)) { return fail(kontorErr); }
+    const bool otherSource = !gitUrl.empty() || !pathArg.empty() || !githubRepo.empty();
+    const bool publishes = verb == "publish" || (verb == "asset" && sub == "publish");
+    const bool fetches = verb == "install" || verb == "update" || (verb == "asset" && sub == "install");
+    if (publishes || (fetches && (!otherSource || !kontorUrl.empty()))) { kontorUrl = chosenKontor(kontorUrl); }
     if (verb == "publish" && oci) {                          // §11: the venv itself as OCI layers
         return all || overwrite || !name.empty() || !pathArg.empty() ? usage()
                                                                      : cmdPublishOci(root, kontorUrl, tags, repoArg, strip);
@@ -3059,7 +3474,7 @@ int32_t command(int32_t argc, char** argv) {
         return cmdInstall(root, name, gitUrl, ref, pathArg, kontorUrl, versionArg);
     }
     if (verb == "update") {                                  // §10
-        return name.empty() && !all ? cmdUpdate(root, versionArg, githubRepo, kontorUrl, checkOnly) : usage();
+        return name.empty() && !all ? cmdUpdate(root, versionArg, githubRepo, kontorUrl, pathArg, checkOnly) : usage();
     }
     if ((checkOnly || !githubRepo.empty())) { return usage(); }
     if (verb == "publish") { return all ? usage() : cmdPublish(name, pathArg, kontorUrl, overwrite); }
@@ -3067,6 +3482,53 @@ int32_t command(int32_t argc, char** argv) {
     if (verb == "remove")  { return name.empty() ? usage() : cmdRemove(root, name); }
     return usage();
 }
+
+// ── shared with package.cpp and service.cpp (venv_internal.h) ─────────────
+namespace detail {
+
+bool readManifest(const fs::path& root, Manifest& man, std::string& err) { return venv::readManifest(root, man, err); }
+bool resolveFiles(const fs::path& srcDir, const Manifest& man, std::vector<FileEntry>& out, std::string& err) {
+    return venv::resolveFiles(srcDir, man, out, err);
+}
+bool installFile(const fs::path& src, const fs::path& dst, fs::perms mode, std::string& err) {
+    return venv::installFile(src, dst, mode, err);
+}
+bool writeText(const fs::path& dst, const std::string& text, std::string& err) { return venv::writeText(dst, text, err); }
+bool copyPackage(const fs::path& from, const fs::path& to, const std::vector<fs::path>& skipPaths, std::string& err) {
+    return venv::copyPackage(from, to, skipPaths, err);
+}
+bool writeTarGz(const std::vector<ArchiveEntry>& entries, const fs::path& file, std::string& err) {
+    const fs::path tar = file.string() + ".tar.tmp";
+    const bool ok = writeTar(entries, tar, err) && gzipFile(tar, file, err);
+    std::error_code ec;
+    fs::remove(tar, ec);
+    return ok;
+}
+bool unpackPackage(const fs::path& archive, const fs::path& tree, fs::path& top, std::string& hex, std::string& err) {
+    return venv::unpackPackage(archive, tree, top, hex, err);
+}
+std::string firstLine(const fs::path& file) { return venv::firstLine(file); }
+std::string activeRoot() {
+    std::string ret_val = ownRoot();
+    if (!gStartVenv.empty() && isVenv(gStartVenv)) { ret_val = gStartVenv; }
+    return ret_val;
+}
+bool useKontorEnv(const fs::path& root, std::string& err) { return loadKontorEnv(root, err); }
+std::string kontorUrl(const std::string& given) { return kontorBase(chosenKontor(given)); }
+std::string kontorToken() { return venv::kontorToken(); }
+std::string kontorMessage(const std::string& body) { return venv::kontorMessage(body); }
+bool httpCall(const std::string& method, const std::string& url, const fs::path& bodyFile, const fs::path& toFile,
+              int32_t& status, std::string& body, std::string& err,
+              const std::vector<std::pair<std::string, std::string>>& headers, int32_t timeoutMs) {
+    return venv::httpCall(method, url, bodyFile, toFile, status, body, err, headers, true, timeoutMs);
+}
+int32_t publishOci(const fs::path& root, const std::string& url, const std::vector<std::string>& tags,
+                   const std::string& repo) {
+    return cmdPublishOci(root, url, tags, repo, false);
+}
+fs::path scratchDir(const std::string& name) { return cacheRoot() / name / std::to_string(getpid()); }
+
+}  // namespace detail
 
 }  // namespace venv
 }  // namespace aiml

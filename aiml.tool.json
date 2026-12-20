@@ -1,0 +1,13 @@
+{
+    "$schema": "aiml.tool-1.0",
+    "name": "aiml",
+    "configs": ["exodus.json", "exodus2.json", "exodus-wasm-runtime.json"],
+    "programs": ["out/aiml/aiml"],
+    "libraries": ["out/libaiml/libaiml.so"],
+    "files": [
+        { "from": "THIRD_PARTY.md" },
+        { "from": "lib", "to": "lib/aiml-builtin" },
+        { "from": "out/aiml_wasm/libaiml_wasm.a", "to": "lib/wasm32/" },
+        { "from": "out/aiml_wasm/emsdk.version", "to": "lib/wasm32/" }
+    ]
+}

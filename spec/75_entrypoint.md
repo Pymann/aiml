@@ -3,7 +3,7 @@
 Status: **draft**, not yet decided.  Partially implemented: §1 (the `entrypoint` config field)
 and §2/§2 running — `aiml build --run` runs it after a successful build under the venv env,
 forwards `-- args`, and propagates its exit code (F75-1..5) — are in.  §3 (the fixed installed
-location, the install-record marker and the consumer-side `aiml venv <dir> run`, F75-6/7) is not
+location, the install-record marker and the consumer-side `aiml venv run`, F75-6/7) is not
 yet built; a path-form entrypoint already travels with the tool publish (F75-6), so the remaining
 work is where it lands and how the consumer launches it.
 
@@ -11,7 +11,7 @@ The case: a built aiml tool is rarely one bare binary a user runs by hand.  It i
 particular way — environment set, flags passed, a server brought up, a data dir prepared first.
 Today that lives in a per-repository script (`scripts/run.sh`, a README line), outside everything
 `aiml build` / `aiml venv` knows about: it is not run after a build, and it is not in what
-`aiml venv <dir> publish` sends to kontor, so whoever pulls the runnable program still has to be told
+`aiml venv publish` sends to kontor, so whoever pulls the runnable program still has to be told
 how to start it.  spec/68 §6.3/§11 made publishing scriptless; the launch step is the piece still
 left in a side script.
 
@@ -26,8 +26,8 @@ successful build, and that travels inside the published bundle so the program ar
   *(Open question: allow both forms, or a path only?  A path is a real file that `git ls-files` and
   the asset/source machinery already see; an inline string is handy but hides the script from
   tooling.  Draft: accept both, path recommended.)*
-- **F75-2** **It is `sh`, run with the venv active.**  The script runs under `. <venv>/env`
-  (spec/68 §3): `$AIML`, `$AIML_VENV` and `PATH` are set, the runtime's RUNPATH resolves, so the
+- **F75-2** **It is `sh`, run with the venv active.**  The script runs as under `. <venv>/env`
+  (spec/68 §3, F68-185): `$AIML`, `$AIML_VENV` and `PATH` are set, the runtime's RUNPATH resolves, so the
   script can start the built binary (and call `aiml`) without knowing absolute paths.  Its working
   directory and argument forwarding are §2.
 
@@ -51,7 +51,7 @@ successful build, and that travels inside the published bundle so the program ar
 ## 3. Published with the tool
 
 - **F75-6** **It already travels with a tool publish — the spec only fixes where it lands.**
-  `aiml venv <dir> publish` (spec/68 §6.3) sends the configuration to kontor **twice**: the manifest
+  `aiml venv publish` (spec/68 §6.3) sends the configuration to kontor **twice**: the manifest
   on its own (`PUT /exodus/<name>/<version>/exodus.json`, F68-71) and inside the package, which is
   `git ls-files` of the repository (F68-72).  So the `entrypoint` field — it lives in the build
   configuration — and a path-form entrypoint script (a tracked file) are *already* in kontor; this
@@ -64,10 +64,10 @@ successful build, and that travels inside the published bundle so the program ar
 - **F75-6a** **Not the §11 release bundle.**  The OCI/venv release of spec/68 §11 is the compiler,
   runtime and libraries — no project, no `exodus.json`, no entrypoint.  The entrypoint belongs to a
   published *tool/program* (§6.3), not to the compiler release; §11 is untouched by this feature.
-- **F75-7** **A pulled tool is runnable.**  After `aiml venv <dir> install <name> --kontor …`
+- **F75-7** **A pulled tool is runnable.**  After `aiml venv install <name> --kontor …`
   (spec/68 §6.1) brings the program down and builds it, the consumer starts it the same way the
   author did —
-  `aiml venv <dir> run` (name to settle) activates `env` and runs the packed entrypoint with any
+  `aiml venv run` (name to settle) activates `env` and runs the packed entrypoint with any
   forwarded arguments.  This is the point of the feature: the way to start the tool travels with the
   tool, instead of living in a repository the consumer may not have.
 - **F75-8** **One entrypoint per configuration.**  A configuration has at most one; variants
@@ -87,7 +87,7 @@ successful build, and that travels inside the published bundle so the program ar
 ## 5. Open questions (to settle before "decided")
 
 - `--run` opt-in vs. run-by-default after a build (F75-3).
-- The consumer-side verb: `aiml venv <dir> run`, or fold it into an existing subcommand (F75-7).
+- The consumer-side verb: `aiml venv run`, or fold it into an existing subcommand (F75-7).
 - Inline string vs. path-only for the field (F75-1).
 - Working directory on run (F75-5).
 - Does `publish` refuse a path-form entrypoint that `git` does not track, the way it refuses an
@@ -98,6 +98,6 @@ successful build, and that travels inside the published bundle so the program ar
 `aiml build --run` runs the entrypoint after a successful build and forwards `-- …` arguments and
 the exit code (F75-3/4); `--run` with no entrypoint configured is a named error; a build without
 `--run` never runs it (F75-3); `publish` places the script at the fixed bundle location and records
-it, and an installed/pulled venv runs it with `aiml venv <dir> run` (F75-6/7); two `extends` variants
+it, and an installed/pulled venv runs it with `aiml venv run` (F75-6/7); two `extends` variants
 publish their own entrypoints (F75-8); and an entrypoint's non-zero exit becomes the command's exit
 code (F75-4).

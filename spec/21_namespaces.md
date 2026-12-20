@@ -74,7 +74,7 @@ A file can import from an installed **package** by name instead of by place:
 - import: "@ufo/lib/registry.aiml"
 ```
 
-- **Where the package lives says the package table**, not the source.  `aiml venv <dir>
+- **Where the package lives says the package table**, not the source.  `aiml venv
   install` writes the venv's table (spec/68 §6); a project may also carry `aiml.packages.json` in
   its root, not committed —
 
@@ -90,7 +90,7 @@ A file can import from an installed **package** by name instead of by place:
   4. the table of the venv the compiler belongs to, `<venv>/lib/aiml/aiml.packages.json`
      (spec/68 F68-30).
   The table is reread when it changes, so a long-running host sees a later `pkg install`.
-- **A venv's table is written by `aiml venv <dir> install`** (spec/68 §6 F68-54): a tool whose
+- **A venv's table is written by `aiml venv install`** (spec/68 §6 F68-54): a tool whose
   manifest names a `package` becomes `@<name>/…` for everything built with that venv.
 - **Inside a package, imports stay ordinary**: `- import: "util.aiml"` in a package file resolves
   relative to that file like any other — a package is just a directory somebody else wrote.
@@ -104,8 +104,8 @@ A file can import from an installed **package** by name instead of by place:
   a later bundle of the same context that imports it again uses the first copy (no second lib
   init).
 - **Errors name the fix**: no table → "package 'ufo' is not installed (no aiml.packages.json;
-  run aiml venv <dir> install ufo or set AIML_PACKAGES)"; not in the table → "… is not in <table>
-  (install it with aiml venv <dir> install ufo)"; a missing file → "package 'ufo' has no file …".
+  run aiml venv install ufo or set AIML_PACKAGES)"; not in the table → "… is not in <table>
+  (install it with aiml venv install ufo)"; a missing file → "package 'ufo' has no file …".
 
 Tests: `tests/packages/run.sh` (file import, table lookup from another directory,
 `AIML_PACKAGES`, missing table; in a context: package import, same import twice, plain import
@@ -138,7 +138,7 @@ refused, unknown package, leaving the package, a host-chosen table).
 
 - **Import Paths**: Relative to the directory of the importing file.
     - `import: "src/utils/math.aiml"` → resolved from the importing file's directory.
-- **JIT Cache Directory** (`-r` mode only): `__aiml_cache/` in the CWD (or `$AIML_CACHE` if set).
+- **JIT Cache Directory** (`-r` mode only): `__aiml_cache/` in the CWD (or `$AIML_CACHE` if set); an aiml that lies in a venv always uses `<venv>/__aiml_cache/` (spec/68 F68-2).
   Objects are content-keyed; key, layout, hit rule and publishing are specified in
   `37_parsing_and_jit_internals.md` §3.
 - **AOT Cache** (`-o` mode): No `__aiml_cache` used. Import objects are stored in the build

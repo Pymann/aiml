@@ -18,7 +18,7 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 export AIML_CACHE="$WORK/cache" AIML_MEM_V3=1
 
 VENV="$WORK/v"
-"$AIML" venv "$VENV" > /dev/null 2>&1 || { echo "cannot make a venv"; exit 1; }
+"$AIML" venv create "$VENV" > /dev/null 2>&1 || { echo "cannot make a venv"; exit 1; }
 CLEANPATH="$VENV/bin:/usr/bin:/bin"
 
 # Run the generator directly on a project dir; AIML_BUILD_CONFIG points it at the config.

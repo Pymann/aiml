@@ -22,16 +22,17 @@ AIML_BIN="${AIML_BIN:-./out/aiml/aiml}"
 AIML_WASM_DIR="${AIML_WASM:-out/aiml_wasm/aiml_wasm}"
 BUILD_DIR="${WASM_BUILD:-out/wasm_tests/$NAME}"
 
-EMSDK_DIR=$(ls -d __exodus_cache/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
+EXO="${EXODUS_CACHE:-${AIML_VENV:+$AIML_VENV/__exodus_cache}}"; [ -d "${EXO:-}" ] || EXO="__exodus_cache"   # exodus' cache (spec/68 F68-2)
+EMSDK_DIR=$(ls -d "$EXO"/git/emsdk/*/upstream/emscripten 2>/dev/null | head -1)
 EMCC="$EMSDK_DIR/em++"
-NODE=$(ls __exodus_cache/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
+NODE=$(ls "$EXO"/git/emsdk/*/node/*/bin/node 2>/dev/null | head -1)
 
 if [[ -z "$EMCC" || ! -x "$EMCC" ]]; then
-    echo "ERROR: emcc not found in __exodus_cache/git/emsdk/*/upstream/emscripten/" >&2
+    echo "ERROR: emcc not found in "$EXO"/git/emsdk/*/upstream/emscripten/" >&2
     exit 3
 fi
 if [[ -z "$NODE" || ! -x "$NODE" ]]; then
-    echo "ERROR: node not found in __exodus_cache/git/emsdk/*/node/*/bin/" >&2
+    echo "ERROR: node not found in "$EXO"/git/emsdk/*/node/*/bin/" >&2
     exit 3
 fi
 
