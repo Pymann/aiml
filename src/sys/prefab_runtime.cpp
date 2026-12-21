@@ -7798,9 +7798,22 @@ static GLuint material_get_or_load_texture(const char* path) {
     if (g_scene == nullptr || path == nullptr || *path == 0) { return 0; }
     auto it = g_scene->material_textures.find(path);
     if (it != g_scene->material_textures.end()) { return it->second; }
-    /* Delegate to gl_runtime — returns AimlGLTexture* or null. */
-    void* const tex = aiml_gl_load_texture(path);
-    if (tex == nullptr) { return 0; }
+    /* Asset-registry-first, like load_texture_cached: a stem (no slash, no
+     * dot) resolves via the AssetScanner, so the texture is found in APK and
+     * web bundles too.  Falls back to loading the value as a raw path. */
+    void* tex = nullptr;
+    const bool looks_like_stem = aiml::rt::str_find_char(path, '/') == nullptr && aiml::rt::str_find_char(path, '.') == nullptr;
+    if (looks_like_stem) {
+        tex = aiml_asset_get_texture(path);
+    }
+    if (tex == nullptr) {
+        tex = aiml_gl_load_texture(path);
+    }
+    if (tex == nullptr) {
+        aiml::rt::err_print("[material] failed to load texture: %s\n", path);
+        g_scene->material_textures[path] = 0;
+        return 0;
+    }
     const GLuint id = (static_cast<AimlGLTexture*>(tex))->id;
     g_scene->material_textures[path] = id;
     return id;

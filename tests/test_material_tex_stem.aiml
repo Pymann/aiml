@@ -1,0 +1,78 @@
+# SPEC: 44_6_prefabs
+# spec/44_6 §5a: a material `tex` uniform takes an asset stem (resolved via the
+# asset registry, works in APK and web bundles) or a raw file path (fallback).
+#
+# Checked on the pixel: the shader shows only the material texture.
+#   left  rect: tex = stem "mat_gruen"  (only reachable via the registry) -> green
+#   right rect: tex = raw path to mat_blau.png (outside the asset roots)   -> blue
+# A texture that does not load leaves the sampler empty -> black.
+# AssetRoots: tests/_asset_fixtures/material/textures
+# Requires: display
+# Expected exit code: 0
+
+- material:
+    name: MatStamm
+    shader: "tests/_asset_fixtures/material/mat_tex.frag"
+    uniforms:
+      u_bild: { tex: "mat_gruen" }
+
+- material:
+    name: MatPfad
+    shader: "tests/_asset_fixtures/material/mat_tex.frag"
+    uniforms:
+      u_bild: { tex: "tests/_asset_fixtures/material/mat_blau.png" }
+
+- prefab:
+    name: ZweiFlaechen
+    width: 64
+    height: 64
+    children:
+      - { name: links, type: rect, x: 0, y: 0, width: 32, height: 64,
+          bg_color: 0xFFFFFFFF, material: MatStamm }
+      - { name: rechts, type: rect, x: 32, y: 0, width: 32, height: 64,
+          bg_color: 0xFFFFFFFF, material: MatPfad }
+
+- decl: [fehl, i32, 0]
+
+# One channel of a pixel.  kanal: 0=R 1=G 2=B
+- def:
+    name: kanal
+    args: [[spalte, i32], [kanal_nr, i32]]
+    return: i32
+    body:
+      - decl: [pixel, buffer<u8>, { call: [gl.read_rgba8, spalte, 32, 1, 1] }]
+      - return: { cast: [{ at: [pixel, kanal_nr] }, i32] }
+
+- def:
+    name: pruefe
+    args: [[was, string], [ist, i32], [soll, i32]]
+    body:
+      - decl: [abst, i32, { "-": [ist, soll] }]
+      - if: { condition: { lt: [abst, 0] }, then: [{ set: [abst, { "-": [0, abst] }] }] }
+      - if:
+          condition: { gt: [abst, 6] }
+          then:
+            - set: [fehl, { "+": [fehl, 1] }]
+            - print: ["FAIL ${was}: is ${ist}, should be ${soll}"]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [win, window_handle, { call: [engine.create_window, 64, 64, "material_tex"] }]
+      - if: { condition: { eq: [win, null] }, then: [{ print: ["FAIL no window"] }, { return: 1 }] }
+      - call: [engine.prefab_scene_init, 64, 64]
+      - decl: [inst, prefab_instance, { call: [engine.instantiate, "ZweiFlaechen"] }]
+      - call: [gl.clear_all, 0.0, 0.0, 0.0, 1.0]
+      - call: [engine.draw_scene]
+      - call: [pruefe, "stem: red", { call: [kanal, 16, 0] }, 0]
+      - call: [pruefe, "stem: green", { call: [kanal, 16, 1] }, 255]
+      - call: [pruefe, "stem: blue", { call: [kanal, 16, 2] }, 0]
+      - call: [pruefe, "path: red", { call: [kanal, 48, 0] }, 0]
+      - call: [pruefe, "path: green", { call: [kanal, 48, 1] }, 0]
+      - call: [pruefe, "path: blue", { call: [kanal, 48, 2] }, 255]
+      - call: [engine.destroy, inst]
+      - call: [engine.destroy_window, win]
+      - if: { condition: { neq: [fehl, 0] }, then: [{ return: 1 }] }
+      - print: ["PASS material tex: stem via asset registry, raw path as fallback"]
+      - return: 0
