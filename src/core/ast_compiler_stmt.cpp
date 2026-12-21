@@ -6711,7 +6711,11 @@ static IRValue* conditionToI1(CompilerContext& ctx, IRValue* cond, const char* n
 }
 
 void Compiler::visitIfStmt(IfStmt* ifStmt) {
-    if (!ifStmt->condition) { return; }
+    if (!ifStmt->condition) {   // spec/05: never drop the statement silently
+        LOG_ERROR(ctx.fmtLoc(ifStmt->sourceNode, ifStmt->sourceLine, ifStmt->sourceColumn) +
+                  "`if:` without a condition (spec/05)");
+        return;
+    }
     
     IRValue* condVal = visitExpression(ifStmt->condition.get());
     if (condVal == nullptr) {   // spec/05: never drop the statement silently
@@ -6788,7 +6792,11 @@ void Compiler::visitIfStmt(IfStmt* ifStmt) {
     ctx.ir_gen->setInsertPoint(mergeBB);
 }
 void Compiler::visitWhileStmt(WhileStmt* whileStmt) {
-    if (!whileStmt->condition) { return; }
+    if (!whileStmt->condition) {   // spec/05: never drop the statement silently
+        LOG_ERROR(ctx.fmtLoc(whileStmt->sourceNode, whileStmt->sourceLine, whileStmt->sourceColumn) +
+                  "`while:` without a condition (spec/05)");
+        return;
+    }
     
     IRBlock* const loopBB = ctx.ir_gen->createBasicBlock("while_loop");
     IRBlock* const bodyBB = ctx.ir_gen->createBasicBlock("while_body");

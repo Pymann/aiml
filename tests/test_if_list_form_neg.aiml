@@ -1,0 +1,19 @@
+# SPEC: 05_logic
+# spec/05 short form: `if: []` has no condition and `if: [[flag], true]` a list as one.
+# Both are compile errors with the location.  Before 2026-12-21 the parser fell out of step
+# and reported "Unknown unary operator: print" for the `then:` block instead.
+# Expected exit code: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [flag, bool, true]
+      - if: []
+        then:
+          - print: ["empty"]
+      - if: [[flag], true]
+        then:
+          - print: ["list"]
+      - print: ["after"]
+      - return: 0
