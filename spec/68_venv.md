@@ -523,15 +523,14 @@ aiml build [-c <config.json>]… [--all]
   else; the message names the field.  `apt_packages` (§7.2), `git_packages` (§7.3), C/C++ sources
   and `output_type: static_lib` (§7.4) and paths into `__exodus_cache` (F68-101) were refused
   until 2026-11-26 with „needs exodus" and are built now.
-- **F68-83** **Compile**: for each `.aiml` source,
-  `<compiler> <source> -o <build>/<source without .aiml>.o [--asset-roots=<dirs>]` with
-  `<build> = out/<name>/` (exodus' `build_root`).  The compiler writes the objects of the modules
-  the source imports next to that object (`<dir>_<file>_aiml.o`); the build directory is emptied
-  first, so every `.o` in it belongs to this build and **all of them are linked**.  Incremental
-  work is the compiler's object cache (`$AIML_CACHE`, spec/29_2 §12), not a second one here.
-  A configuration with C/C++ sources keeps its build directory instead (F68-112); its `.aiml`
-  sources then compile into `<build>/aiml/`, which is emptied the same way and all of whose
-  objects are linked.
+- **F68-83** **Compile** (revised 2026-12-21, F68-196): for each `.aiml` source,
+  `<compiler> <source> -o <build>/<source without .aiml>.o --import-list=<…>.imports
+  [--asset-roots=<dirs>]` with `<build> = out/<name>/` (exodus' `build_root`), then every module
+  the source imports as a unit of its own, `<build>/<dir>_<file>_aiml.o` (F68-196).  The build
+  directory stays from build to build; the objects of modules no source imports any more are
+  removed after the compile, so every object in it belongs to this build and **all of them are
+  linked**.  A configuration with C/C++ sources (F68-112) puts its `.aiml` objects into
+  `<build>/aiml/`, handled the same way.
 - **F68-84** **Link**: `<linker> <objects> -o <output> [-shared] <linker.flags>
   -L<path>… [-Wl,-rpath,<path>]… -l<lib>…`, in that order, as exodus did — so a RUNPATH that
   starts with `$ORIGIN` from `linker.flags` stays first (F68-55).  An rpath entry containing `:`
@@ -840,6 +839,53 @@ it differs.
 
 Tests: `tests/build_extends/run.sh` (merge of objects, replacement of lists, chain, cycle,
 `abstract` with `-c` and `--all`, the same name twice, defines reaching the program).
+
+### 7.7 Unit by unit — every import a compile of its own (decided 2026-12-21)
+
+A program's imports were compiled inside the one compile of its entry, one after the other, by
+sub-compilers in the same process, and with `-o` without the object cache: the client of
+the_unknown (one source, about 370 imports) spent 281 s of a six-minute APK build there, on
+one core, every time.  exodus compiled each source as a process of its own, several at once,
+and skipped what was up to date; `aiml build` now does that for every imported module.
+
+- **F68-196** **Unit by unit, `jobs` at a time, incremental.**
+  1. The entry: `<compiler> <source> -o <obj> --import-list=<obj stem>.imports …` compiles the
+     source and none of its imports.  It reads them for their declarations as before, writes
+     every module it imports, transitively, one per line as the compile spells it (the spelling
+     names the module's symbols, `__aiml_lib_init_<spelling>`), into the list, its `.d` and its
+     facts (below), and leaves the whole-build checks out.
+  2. Each module of the list: `<compiler> <module> -o <build>/<module, every non-alphanumeric
+     character as _><.o|.ll> --unit …`.  `--unit` compiles one file as an import is compiled
+     (library mode, no entry point), its own imports read for their declarations and not
+     compiled; it writes its `.d` (the module, every file it read, the scanned assets) and its
+     facts, and publishes the object by rename only when the compile succeeded.  Defines that no
+     file reads are reported by the entry, which reads every file (spec/72 F72-8), not by a unit.
+  3. `-j <n>` (or `jobs`; default: the number of processors) units run at once, each in its own
+     process.  A unit prints its output when it ends, whole; a line an earlier unit printed is
+     not printed again (warnings about a module that several units read).  The first failure
+     lets the running compiles finish, links nothing and ends the build naming the module.
+  4. **Up to date**: an object is not compiled again when it is there, its facts are there, it
+     was built by the same command (`<obj stem>.cmd`), and it is newer than the configuration
+     file, the compiler (when it is named by a path) and every file its `.d` names, all of which
+     still exist.  An entry also needs its list.  Lines say `<source> is up to date` and
+     `<k> of <n> imported modules are up to date`.  The list of the last build lets the modules
+     start beside the entry; modules the entry imports anew follow once its list is written.
+  5. **The whole-build checks** (dead prefabs and tier 4, spec/44_8; services nothing uses,
+     spec/66 §5.6; unused enum members, spec/49) need every unit: each unit writes the facts
+     they run on (`<obj stem>.facts`, YAML), and after the compiles one
+     `<compiler> --build-facts=<build>/build_facts.list` merges the facts of the units, then of
+     the entries, as resolveImport merged them, and runs the same checks.  An error there ends
+     the build.
+  6. The link takes every object of the entries and the units, sorted (F68-83).  Objects,
+     `.d`, facts, `.cmd` and lists in the directory that belong to no entry or unit of this
+     build are removed.
+
+  The single-process compile (`aiml <source> -o <obj>` without `--import-list`) is unchanged.
+
+Tests: `tests/build/run.sh` (a three-file program unit by unit, the entry's list and two
+`--unit` compiles, one unused-enum warning across units, nothing compiled again when nothing
+changed, a changed module with its importers and nothing else, a module dropped from the
+imports neither compiled nor linked).
 
 ## 8. The wasm32 runtime in the release (decided 2026-11-25)
 

@@ -225,6 +225,23 @@ public:
     std::shared_ptr<std::unordered_set<std::string>> parsedPathsShared
         = std::make_shared<std::unordered_set<std::string>>();
 
+    // spec/68 F68-196: per-unit builds.  With importObjects false, resolveImport
+    // compiles nothing: it records the import (importedSourceFiles, unitImports) and
+    // the build tool compiles each one as its own unit (`--unit`), in parallel.
+    bool importObjects = true;
+    std::vector<std::string> unitImports;   // the imports, in the order they were resolved
+    // The whole-build checks (dead prefabs, services, enums; spec/44_8, 66 §5.6, 49)
+    // need the facts of every unit: with this set, compile() leaves them to a later
+    // `--build-facts` run over the facts files the units wrote.
+    bool deferWholeBuildChecks = false;
+    // spec/72 F72-8: a unit sees only its own import closure — unread defines are
+    // reported by the top-level compile, not by each unit.
+    bool reportUnreadDefines = true;
+    void runWholeBuildChecks();
+    // The whole-build facts (allPrefab*, allService*, allEnum*) as a file, and back.
+    bool writeBuildFacts(const std::string& path) const;
+    bool mergeBuildFacts(const std::string& path, std::string& err);
+
 private:
     void generateIR(const YAML::Node& node);
     llvm::Function* getPrintfPrototype(llvm::Module& module, llvm::IRBuilderBase& builder);

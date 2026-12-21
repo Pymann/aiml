@@ -120,7 +120,66 @@ check "a dependency with version: null is skipped, not refused (F68-115)" '[ $rc
 echo "── stale objects, env, placeholders ──"
 touch "$P/out/hallo/stale_aiml.o"
 out=$(inv "$P"); rc=$?
-check "the build directory is emptied first (F68-83)" '[ $rc -eq 0 ] && [ ! -e "$P/out/hallo/stale_aiml.o" ]'
+check "an object no source imports is removed (F68-83/196)" '[ $rc -eq 0 ] && [ ! -e "$P/out/hallo/stale_aiml.o" ]'
+
+echo "── per-unit build: each import its own compile, incremental (F68-196) ──"
+U="$WORK/units"; mkdir -p "$U/lib"
+cat > "$U/lib/farbe.aiml" <<'EOT'
+# static-check: relaxed
+- enum:
+    name: Farbe
+    values:
+      - rot: 1
+      - gruen: 2
+      - blau: 3
+- def:
+    name: farbe_rot
+    return: i32
+    body: [ { return: Farbe.rot } ]
+EOT
+cat > "$U/lib/mitte.aiml" <<'EOT'
+# static-check: relaxed
+- import: "lib/farbe.aiml"
+- def:
+    name: mitte
+    return: i32
+    body: [ { return: { +: [{ call: [farbe_rot] }, 10] } } ]
+EOT
+cat > "$U/main.aiml" <<'EOT'
+# static-check: relaxed
+- import: "lib/mitte.aiml"
+- import: "lib/farbe.aiml"
+- def:
+    name: main
+    return: i32
+    body:
+      - print: ["units"]
+      - return: { +: [{ call: [mitte] }, Farbe.gruen] }
+EOT
+cfg "$U/exodus.json" units executable main.aiml
+out=$(inv "$U"); rc=$?
+check "a program of three files builds unit by unit and runs (F68-196)" \
+  '[ $rc -eq 0 ] && "$U/units" > /dev/null; [ $? -eq 13 ]'
+[ $rc -eq 0 ] || echo "$out" | tail -8
+check "the entry lists its imports, each module compiles as a --unit (F68-196)" \
+  'echo "$out" | grep -q "main.aiml -o $U/out/units/main.o --import-list=" && [ "$(echo "$out" | grep -c -- " --unit")" -eq 2 ]'
+check "each unit has its object, .d and facts (F68-196)" \
+  '[ -f "$U/out/units/lib_farbe_aiml.o" ] && [ -f "$U/out/units/lib_mitte_aiml.d" ] && [ -f "$U/out/units/lib_farbe_aiml.facts" ]'
+check "the whole-build checks see every unit: one warning, for the member nobody uses (F68-196)" \
+  '[ "$(echo "$out" | grep -c "is never referenced")" -eq 1 ] && echo "$out" | grep -q "Farbe.blau.* is never referenced"'
+out=$(inv "$U"); rc=$?
+check "nothing changed: nothing is compiled again (F68-196)" \
+  '[ $rc -eq 0 ] && ! echo "$out" | grep -q -- " --unit" && echo "$out" | grep -q "main.aiml is up to date" && echo "$out" | grep -q "2 of 2 imported modules are up to date"'
+sleep 1; printf '\n' >> "$U/lib/mitte.aiml"
+out=$(inv "$U"); rc=$?
+check "a changed module compiles again, with what imports it, and nothing else (F68-196)" \
+  '[ $rc -eq 0 ] && echo "$out" | grep -q "lib/mitte.aiml -o .* --unit" && ! echo "$out" | grep -q "lib/farbe.aiml -o" && echo "$out" | grep -q "main.aiml -o"'
+check "and the program still runs (F68-196)" '"$U/units" > /dev/null; [ $? -eq 13 ]'
+sleep 1; sed -i 's|- import: "lib/mitte.aiml"||; s|{ call: \[mitte\] }|11|' "$U/main.aiml"
+out=$(inv "$U"); rc=$?
+check "a module the entry no longer imports is neither compiled nor linked, its object removed (F68-196)" \
+  '[ $rc -eq 0 ] && [ ! -e "$U/out/units/lib_mitte_aiml.o" ] && [ -f "$U/out/units/lib_farbe_aiml.o" ] && "$U/units" > /dev/null; [ $? -eq 13 ]'
+[ $rc -eq 0 ] || echo "$out" | tail -8
 ENVJ='{ "AIML_MEM_V3": "1", "AIML_PROBE": "$AIML_VENV" }' cfg "$P/exodus-env.json" envprobe executable main.aiml ', "post_linkage": "hooks/env.aiml"'
 cat > "$P/hooks/env.aiml" <<'EOT'
 - def:

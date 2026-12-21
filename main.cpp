@@ -13,6 +13,7 @@
 #include "src/core/build.h"
 #include "src/core/build_defines.h"
 #include <filesystem>
+#include <unistd.h>
 
 
 int main(int argc, char** argv) {
@@ -61,6 +62,13 @@ int main(int argc, char** argv) {
     std::string reportFilter;
     std::string targetTriple;
     std::string assetRoots;  // raw comma-separated string, parsed in compile()
+    // spec/68 F68-196: per-unit builds.  --unit compiles one file as a library unit
+    // (its imports read for their declarations, not compiled); --import-list=<file>
+    // compiles the entry without its imports and lists them in <file>; --build-facts=<file>
+    // runs the whole-build checks over the facts files <file> names.
+    bool unitMode = false;
+    std::string importListFile;
+    std::string buildFactsList;
 
     // Program args: everything after '--' is forwarded to the AIML program
     int32_t programArgc = 0;
@@ -94,6 +102,12 @@ int main(int argc, char** argv) {
             parseOnly = true;
         } else if (arg == "--no-cache") {
             noCacheFlag = true;
+        } else if (arg == "--unit") {
+            unitMode = true;
+        } else if (arg.rfind("--import-list=", 0) == 0) {
+            importListFile = arg.substr(aiml::rt::str_length("--import-list="));
+        } else if (arg.rfind("--build-facts=", 0) == 0) {
+            buildFactsList = arg.substr(aiml::rt::str_length("--build-facts="));
         } else if (arg == "--check") {
             checkOnly = true;
         } else if (arg == "--prefab-report") {
@@ -144,11 +158,29 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (!buildFactsList.empty()) {
+        // F68-196: the whole-build checks over the units' facts, in the order listed.
+        Logger::instance().setLevel(logLevel);
+        AIMLCompiler checker;
+        std::ifstream list(buildFactsList);
+        if (!list) { std::cerr << buildFactsList << ": cannot be read" << std::endl; return 1; }
+        std::string line;
+        while (std::getline(list, line)) {
+            if (line.empty()) { continue; }
+            std::string err;
+            if (!checker.mergeBuildFacts(line, err)) { std::cerr << err << std::endl; return 1; }
+        }
+        checker.runWholeBuildChecks();
+        return Logger::instance().hasErrors() ? 1 : 0;
+    }
+
     if (inputFile.empty()) {
         std::cerr << "Usage: aiml <input.aiml> [-o output.o|output.ll] [--log-level DEBUG|INFO|WARN|ERROR] [-r]\n"
                      "       aiml <input.aiml> --check | --parse-only | --phase-times | --no-cache   (spec/70 §11.3)\n"
                      "       aiml <input.aiml> --define <name>=<JSON value> ...   (spec/72)\n"
                      "       aiml venv create <dir> [--runtime <libaiml.so>]\n"
+                     "       aiml <input.aiml> -o <out.o|out.ll> --unit | --import-list=<file>   (spec/68 F68-196)\n"
+                     "       aiml --build-facts=<file>   (spec/68 F68-196)\n"
                      "       aiml build [-c <config.json>]... [--all]" << std::endl;
         return 1;
     }
@@ -198,6 +230,84 @@ int main(int argc, char** argv) {
     compiler.obfuscateSeed    = obfuscateSeed;
     compiler.obfuscateDensity = obfuscateDensity;
     if (obfuscateLevel > 0) { compiler.noCache = true; }  // first cut: never serve a cached plain object for an obfuscated build (F73-30)
+
+    // F68-196: a unit compiles no import; neither does an entry that lists its imports.
+    if (unitMode || !importListFile.empty()) { compiler.importObjects = false; }
+    if (unitMode) {
+        compiler.libraryMode = true;
+        compiler.reportUnreadDefines = false;
+    }
+    if (!importListFile.empty()) { compiler.deferWholeBuildChecks = true; }
+
+    // The .d of an object (Makefile form): the source, every import it read, and the
+    // assets scanned via --asset-roots (they are baked into the registry, so a changed
+    // asset recompiles without --clean).
+    auto writeDepFile = [&](const std::string& target, const std::string& depPath) {
+        std::ofstream depOut(depPath);
+        depOut << target << ": " << inputFile;
+        for (const auto& src : compiler.importedSourceFiles) { depOut << " \\\n  " << src; }
+        const auto& assetStores = AIML::AssetScanner::instance().all_stores();
+        for (const auto& kv : assetStores) {
+            for (const auto& se : kv.second) { depOut << " \\\n  " << se.second.abs_path; }
+        }
+        depOut << "\n";
+    };
+    // F68-196: what aiml build needs after the compile -- the unit's facts for the
+    // whole-build checks, and for the entry the list of the imports to compile.
+    auto writeUnitOutputs = [&](const std::string& target, size_t extLen) -> bool {
+        const std::string stem = target.substr(0, target.size() - extLen);
+        if (!compiler.writeBuildFacts(stem + ".facts")) {
+            LOG_ERROR("cannot write " + stem + ".facts");
+            return false;
+        }
+        if (!importListFile.empty()) {
+            std::ofstream list(importListFile, std::ios::trunc);
+            for (const auto& imp : compiler.unitImports) { list << imp << "\n"; }
+            if (!list) {
+                LOG_ERROR("cannot write " + importListFile);
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if (unitMode) {
+        const bool unitLL = outputFile.size() >= 3 && outputFile.compare(outputFile.size() - 3, 3, ".ll") == 0;
+        const bool unitObj = outputFile.size() >= 2 && outputFile.compare(outputFile.size() - 2, 2, ".o") == 0;
+        if (!unitLL && !unitObj) {
+            std::cerr << "--unit wants -o <file>.o or -o <file>.ll" << std::endl;
+            return 1;
+        }
+        compiler.noCache = true;
+        compiler.emitImportsAsLL = unitLL;
+        compiler.compile(inputFile, "/dev/null");
+        if (Logger::instance().hasErrors()) {
+            compiler.reportPhaseTimes();
+            LOG_ERROR("Compilation failed with errors.");
+            return 1;
+        }
+        // Written beside and renamed, as resolveImport publishes an import: a failed or
+        // interrupted unit never leaves an object that looks complete.
+        const std::string tmpPath = outputFile + ".tmp." + std::to_string(getpid());
+        if (unitLL) { compiler.saveModule(tmpPath); }
+        else { compiler.compileToObject(inputFile, tmpPath); }
+        compiler.reportPhaseTimes();
+        std::error_code ec;
+        if (Logger::instance().hasErrors()) {
+            std::filesystem::remove(tmpPath, ec);
+            LOG_ERROR("Compilation failed with errors.");
+            return 1;
+        }
+        if (!writeUnitOutputs(outputFile, unitLL ? 3 : 2)) { return 1; }
+        writeDepFile(outputFile, outputFile.substr(0, outputFile.size() - (unitLL ? 3 : 2)) + ".d");
+        std::filesystem::rename(tmpPath, outputFile, ec);
+        if (ec) {
+            std::filesystem::remove(tmpPath, ec);
+            std::cerr << "cannot write " << outputFile << std::endl;
+            return 1;
+        }
+        return 0;
+    }
 
     if (parseOnly) {
         // --parse-only (spec/70 F70-91): only the front-end pass.  compile()
@@ -364,27 +474,10 @@ int main(int argc, char** argv) {
         }
         // This writes file WITHOUT entry point wrapper (unless --emit-main).
 
-        // Write .d depfile (same shape as the .o path uses) so exodus can
-        // resolve the expected import side-files (.ll) for the link step.
-        {
-            std::string depPath = outputFile.substr(0, outputFile.size() - 3) + ".d";
-            std::ofstream depOut(depPath);
-            depOut << outputFile << ": " << inputFile;
-            for (const auto& src : compiler.importedSourceFiles) {
-                depOut << " \\\n  " << src;
-            }
-            // Asset deps: the assets scanned via --asset-roots are baked into the
-            // registry → this object depends on their paths.  That way
-            // Exodus' .d mtime check triggers a recompile when an asset changes
-            // (no more --clean needed after png→webp or similar).
-            const auto& assetStores = AIML::AssetScanner::instance().all_stores();
-            for (const auto& kv : assetStores) {
-                for (const auto& se : kv.second) {
-                    depOut << " \\\n  " << se.second.abs_path;
-                }
-            }
-            depOut << "\n";
-        }
+        // Write .d depfile (same shape as the .o path uses) so a build tool can
+        // tell when the object is out of date.
+        writeDepFile(outputFile, outputFile.substr(0, outputFile.size() - 3) + ".d");
+        if (!importListFile.empty() && !writeUnitOutputs(outputFile, 3)) { return 1; }
         
         // We can't easily print module from here without LLVM headers.
         // HACK: call compile again with empty file? No.
@@ -452,23 +545,8 @@ int main(int argc, char** argv) {
             
         } else {
              // Write standard .d dependency file (Makefile format) for build systems
-             std::string depPath = objFile.substr(0, objFile.size() - 2) + ".d";
-             {
-                 std::ofstream depOut(depPath);
-                 depOut << objFile << ": " << inputFile;
-                 for (const auto& src : compiler.importedSourceFiles) {
-                     depOut << " \\\n  " << src;
-                 }
-                 // Asset deps (see the .ll branch): scanned assets as dependencies
-                 // → recompile on asset change without --clean.
-                 const auto& assetStores = AIML::AssetScanner::instance().all_stores();
-                 for (const auto& kv : assetStores) {
-                     for (const auto& se : kv.second) {
-                         depOut << " \\\n  " << se.second.abs_path;
-                     }
-                 }
-                 depOut << "\n";
-             }
+             writeDepFile(objFile, objFile.substr(0, objFile.size() - 2) + ".d");
+             if (!importListFile.empty() && !writeUnitOutputs(objFile, 2)) { return 1; }
 
              if (!compiler.linkedObjects.empty()) {
                  std::string linkMsg = "Compiled " + outputFile + ". Link with: ";

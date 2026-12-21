@@ -3,6 +3,7 @@
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "venv.h"
+#include "build_units.h"
 
 #include <array>
 #include <fcntl.h>
@@ -207,7 +208,7 @@ std::string show(const std::vector<std::string>& cmd) {
 // the caller.  `quiet` sends the program's stderr to /dev/null (apt-get's „E: Unable
 // to locate" for a package the mirror dropped is not an error of the build).
 int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::string>& envAdd,
-              const std::string& cwd, bool quiet, std::string* out = nullptr) {
+              const std::string& cwd, bool quiet, std::string* out = nullptr, bool outErr = false) {
     std::map<std::string, std::string> env;
     for (char** e = environ; e != nullptr && *e != nullptr; ++e) {
         std::string kv = *e;
@@ -253,8 +254,11 @@ int32_t spawnWait(const std::vector<std::string>& args, const std::vector<std::s
     int32_t setup = 0;   // the first failed file action; posix_spawn then is not called
     std::array<int32_t, 2> fds = {-1, -1};
     if (out != nullptr) {
-        if (pipe(fds.data()) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
+        // O_CLOEXEC: compiles spawned from other threads at the same time must not inherit
+        // this pipe, or its reader waits for them too (F68-196).
+        if (pipe2(fds.data(), O_CLOEXEC) != 0) { static_cast<void>(posix_spawn_file_actions_destroy(&fa)); return 127; }
         setup |= posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+        if (outErr) { setup |= posix_spawn_file_actions_adddup2(&fa, fds[1], 2); }   // F68-196
         setup |= posix_spawn_file_actions_addclose(&fa, fds[0]);
         setup |= posix_spawn_file_actions_addclose(&fa, fds[1]);
     }
@@ -1442,11 +1446,10 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
         else if (isCSource(ext)) { cSrcs.push_back(src); }
         else { aimlSrcs.push_back(src); }
     }
-    // F68-83/112: a pure aiml build empties its directory; with C/C++ sources the
-    // directory stays (incremental), and the aiml objects get an emptied one of their own.
+    // F68-83/112/196: the build directory stays (incremental); with C/C++ sources the aiml
+    // objects get one of their own.  Objects of modules no source imports any more are
+    // removed after the compile (compileUnits), so every object there is linked.
     fs::path aimlDir = cSrcs.empty() ? dir : dir / "aiml";
-    if (cSrcs.empty()) { fs::remove_all(dir, ec); }
-    else { fs::remove_all(aimlDir, ec); }
     fs::create_directories(dir, ec);
     if (ec) { refuse("cannot make " + dir.string() + ": " + ec.message()); }
 
@@ -1490,32 +1493,35 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
         std::string aimlc = cSrcs.empty() ? c.compiler : compilerFromEnv();
         if (aimlc.empty()) { refuse(file + ": .aiml sources need $AIML (spec/68 F68-21)"); }
         fs::create_directories(aimlDir, ec);
-        for (const std::string& src : aimlSrcs) {
-            fs::path obj = objectBase(aimlDir, src).replace_extension(wasm ? ".ll" : ".o");
-            fs::create_directories(obj.parent_path(), ec);
-            std::vector<std::string> cmd = {aimlc, fs::absolute(src).string(), "-o", obj.string()};
-            if (wasm) {                                        // F68-88, as tools/run_wasm_test.sh
-                cmd.push_back("--target");
-                cmd.push_back("wasm32");
-                cmd.push_back("--emit-main");
-            }
-            if (!c.assets.empty()) {
-                std::string roots = "--asset-roots=";
-                for (size_t i = 0; i < c.assets.size(); ++i) { roots += (i != 0 ? "," : "") + c.assets[i]; }
-                cmd.push_back(roots);
-            }
-            cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
-            cmd.insert(cmd.end(), c.aimlDefines.begin(), c.aimlDefines.end());   // spec/72 F72-1
-            run(cmd, c.env, file + ": compiling " + src);
+        // F68-196: the sources and every module they import, each a unit of its own,
+        // `jobs` at a time; what is up to date is not compiled again.
+        UnitPlan plan;
+        plan.compiler = aimlc;
+        plan.dir = aimlDir;
+        plan.objExt = wasm ? ".ll" : ".o";
+        plan.env = c.env;
+        plan.jobs = jobsArg > 0 ? jobsArg : c.jobs;
+        plan.stamps.push_back(c.file);
+        if (aimlc.find('/') != std::string::npos) { plan.stamps.push_back(aimlc); }
+        if (wasm) {                                            // F68-88, as tools/run_wasm_test.sh
+            plan.entryFlags = {"--target", "wasm32", "--emit-main"};
+            plan.unitFlags = {"--target", "wasm32"};
         }
-        // F68-83: the aiml directory was emptied, so every object in it is ours.
-        // For wasm the compiler writes LLVM IR (.ll) — the module and its imports.
-        const std::string objExt = wasm ? ".ll" : ".o";
+        if (!c.assets.empty()) {
+            std::string roots = "--asset-roots=";
+            for (size_t i = 0; i < c.assets.size(); ++i) { roots += (i != 0 ? "," : "") + c.assets[i]; }
+            plan.flags.push_back(roots);
+        }
+        plan.flags.insert(plan.flags.end(), c.includes.begin(), c.includes.end());
+        plan.flags.insert(plan.flags.end(), c.aimlDefines.begin(), c.aimlDefines.end());   // spec/72 F72-1
+        auto objectOf = [&](const std::string& src) {
+            return objectBase(aimlDir, src).replace_extension(plan.objExt);
+        };
+        RunCapture capture = [](const std::vector<std::string>& cmd, const std::vector<std::string>& env,
+                                std::string& out) { return spawnWait(cmd, env, "", false, &out, true); };
         std::vector<std::string> built;
-        for (const auto& ent : fs::recursive_directory_iterator(aimlDir, ec)) {
-            if (ent.is_regular_file() && ent.path().extension() == objExt) { built.push_back(ent.path().string()); }
-        }
-        std::sort(built.begin(), built.end());
+        std::string err;
+        if (!compileUnits(plan, aimlSrcs, objectOf, capture, say, built, err)) { refuse(file + ": " + err); }
         objects.insert(objects.end(), built.begin(), built.end());
     }
 
