@@ -3298,6 +3298,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_delete",                     jitSymbolAddress(&aiml_gl_vao_delete));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_compile_shader",                 jitSymbolAddress(&aiml_gl_compile_shader));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_load_shader",                    jitSymbolAddress(&aiml_gl_load_shader));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_failed",                  jitSymbolAddress(&aiml_gl_shader_failed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_error",                   jitSymbolAddress(&aiml_gl_shader_error));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_use",                     jitSymbolAddress(&aiml_gl_shader_use));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_f32",             jitSymbolAddress(&aiml_gl_shader_uniform_f32));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_i32",             jitSymbolAddress(&aiml_gl_shader_uniform_i32));

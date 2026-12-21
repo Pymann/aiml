@@ -10,6 +10,7 @@
 #include "float_types.h"
 #include "rt_libc.h"  // C library access goes through aiml::rt
 #include "gl_runtime.h"
+#include "string_runtime.h"
 
 #ifdef __EMSCRIPTEN__
 /* WebGL2 ≈ OpenGL ES 3.0. Emscripten provides the GLES3 headers; symbols are
@@ -233,6 +234,21 @@ static char* read_file(const char* path) {
     return ret_val;
 }
 
+// spec/43_2 §4.1: the GLSL log of the last failed compile_shader/load_shader on this
+// thread; empty after a success.  The builtin reads it right after the call and throws
+// gl.ShaderError with it.  Until 2026-12-21 the log only went to stderr and the call
+// returned null: the program ran on and drew black.
+thread_local std::string g_shader_error;
+
+static void note_shader_error(const char* what, const char* log, GLsizei len) {
+    if (!g_shader_error.empty()) { g_shader_error += "\n"; }
+    g_shader_error += what;
+    if (log != nullptr && len > 0) { g_shader_error += ": "; g_shader_error.append(log, static_cast<size_t>(len)); }
+    while (!g_shader_error.empty() && (g_shader_error.back() == '\n' || g_shader_error.back() == '\0')) {
+        g_shader_error.pop_back();
+    }
+}
+
 static GLuint compile_stage(GLenum type, const char* src) {
     const GLuint sh = glCreateShader(type);
     glShaderSource(sh, 1, &src, nullptr);
@@ -243,6 +259,8 @@ static GLuint compile_stage(GLenum type, const char* src) {
         std::array<char, 1024> log{}; GLsizei len = 0;
         glGetShaderInfoLog(sh, sizeof(log), &len, log.data());
         aiml::rt::err_print("[aiml_gl] shader compile error: %.*s\n", static_cast<int>(len), log.data());
+        note_shader_error(type == GL_VERTEX_SHADER ? "vertex shader compile error"
+                                                   : "fragment shader compile error", log.data(), len);
         glDeleteShader(sh);
         return 0;
     }
@@ -544,7 +562,12 @@ void aiml_gl_vao_delete(void* vao) {
 
 /* ── Shader ─────────────────────────────────────────────────────────────── */
 
+int8_t aiml_gl_shader_failed(void) { return g_shader_error.empty() ? 0 : 1; }
+
+char* aiml_gl_shader_error(void) { return aiml_str_dup(g_shader_error.c_str()); }
+
 void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src) {
+    g_shader_error.clear();
     const GLuint vs = compile_stage(GL_VERTEX_SHADER,   vert_src != nullptr ? vert_src : "");
     const GLuint fs = compile_stage(GL_FRAGMENT_SHADER, frag_src != nullptr ? frag_src : "");
     void* ret_val{};
@@ -566,6 +589,7 @@ void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src) {
             std::array<char, 1024> log{}; GLsizei len = 0;
             glGetProgramInfoLog(prog, sizeof(log), &len, log.data());
             aiml::rt::err_print("[aiml_gl] shader link error: %.*s\n", static_cast<int>(len), log.data());
+            note_shader_error("shader link error", log.data(), len);
             glDeleteProgram(prog);
             ret_val = nullptr;
         } else {
@@ -585,6 +609,8 @@ void* aiml_gl_load_shader(const char* vert_path, const char* frag_path) {
     if (vs == nullptr || fs == nullptr) {
         aiml::rt::mem_release(vs); aiml::rt::mem_release(fs);
         aiml::rt::err_print("[aiml_gl] load_shader: cannot open %s or %s\n", vert_path, frag_path);
+        g_shader_error = std::string("load_shader: cannot open ") + (vs == nullptr ? (vert_path != nullptr ? vert_path : "(null)")
+                                                                                  : (frag_path != nullptr ? frag_path : "(null)"));
         ret_val = nullptr;
     } else {
         void* const sh = aiml_gl_compile_shader(vs, fs);

@@ -4810,7 +4810,9 @@ void Compiler::registerTypes(Program* prog) {
             // from a context — the name is unknown, or the named type
             // does not match.  Two names, so that a `catch` can tell them apart;
             // without an entry here the throw carries a tag that no `catch` knows.
-            "SymbolMissingException", "SymbolTypeException"
+            "SymbolMissingException", "SymbolTypeException",
+            // spec/43_2 §4.1: a GLSL compile/link error in gl.compile_shader / gl.load_shader.
+            "gl.ShaderError"
         };
 
         for (const auto& excName : builtinExceptions) {

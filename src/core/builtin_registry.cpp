@@ -192,6 +192,28 @@ static llvm::BasicBlock* emitGuardMsgCode(CompilerContext& ctx, llvm::Value* fla
 }
 }  // namespace
 
+namespace {
+// spec/43_2 §4.1: after gl.compile_shader / gl.load_shader — a compile or link error (or a
+// shader file that cannot be read) throws gl.ShaderError with the GLSL log as the message.
+// The runtime keeps the log (aiml_gl_shader_failed / aiml_gl_shader_error), the same on
+// the native and the wasm32 path (gl_runtime.cpp serves both).
+void guardShaderError(CompilerContext& ctx) {
+    auto* const p = llvm::PointerType::get(ctx.context, 0);
+    llvm::Value* const failed = ctx.builder.CreateCall(
+        ctx.getFunction("aiml_gl_shader_failed", ctx.builder.getInt8Ty(), {}), {}, "gl_shader_failed");
+    llvm::Function* const fn = ctx.builder.GetInsertBlock()->getParent();
+    llvm::BasicBlock* const throwBB = llvm::BasicBlock::Create(ctx.context, "gl_shader_throw", fn);
+    llvm::BasicBlock* const okBB    = llvm::BasicBlock::Create(ctx.context, "gl_shader_ok", fn);
+    static_cast<void>(ctx.builder.CreateCondBr(
+        ctx.builder.CreateICmpNE(failed, ctx.builder.getInt8(0), "gl_shader_bad"), throwBB, okBB));
+    ctx.builder.SetInsertPoint(throwBB);
+    llvm::Value* const msg = ctx.builder.CreateCall(
+        ctx.getFunction("aiml_gl_shader_error", p, {}), {}, "gl_shader_msg");
+    emitThrowMsg(ctx, "gl.ShaderError", msg);
+    ctx.builder.SetInsertPoint(okBB);
+}
+}  // namespace
+
 namespace AIML { namespace AST {
 void aimlEmitThrowIf(CompilerContext& ctx, llvm::Value* cond, const std::string& excClass,
                      llvm::Value* msgPtr) {
@@ -10731,8 +10753,10 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
                 llvm::Value* vs = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) : null;
                 llvm::Value* fs = args.size() > 1 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])) : null;
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(
-                    ctx.getFunction("aiml_gl_compile_shader", p, {p, p}), {vs, fs}));
+                llvm::Value* const sh = ctx.builder.CreateCall(
+                    ctx.getFunction("aiml_gl_compile_shader", p, {p, p}), {vs, fs}, "gl_shader");
+                guardShaderError(ctx);
+                return ctx.ir_gen->wrap(sh);
             };
 
             // gl.load_shader(vert_path, frag_path) → gl_shader
@@ -10742,8 +10766,10 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
                 llvm::Value* vp = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) : null;
                 llvm::Value* fp = args.size() > 1 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])) : null;
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(
-                    ctx.getFunction("aiml_gl_load_shader", p, {p, p}), {vp, fp}));
+                llvm::Value* const sh = ctx.builder.CreateCall(
+                    ctx.getFunction("aiml_gl_load_shader", p, {p, p}), {vp, fp}, "gl_shader");
+                guardShaderError(ctx);
+                return ctx.ir_gen->wrap(sh);
             };
 
             // gl.load_texture(path) → gl_texture.  Escape-Hatch for runtime-
