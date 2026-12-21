@@ -1,0 +1,46 @@
+# SPEC: 23_2_storage
+# spec/71 §3: a missing storage key is the null string, natively and in wasm.
+# In the browser (and in node, where window.localStorage throws) js_storage_get
+# used to hand back "" for a missing key, so storage.get(k, d) returned "" instead
+# of d there while the same program got d natively (the_unknown: tu_graphics fell
+# back to placeholder ground in the web build).
+#
+# Expected exit code: 0
+
+- class:
+    name: MissingCheck
+    members:
+      - [fails, i32, 0, { access: public }]
+    methods:
+      - def:
+          name: same
+          args: [[label, string], [got, string], [want, string]]
+          body:
+            - if:
+                condition: { neq: [got, want] }
+                then:
+                  - print: ["FAIL ${label}: got '${got}' want '${want}'"]
+                  - set: [<.fails, { +: [<.fails, 1] }]
+      - def:
+          name: missing
+          args: [[label, string], [got, string]]
+          body:
+            - if:
+                condition: { neq: [got, null] }
+                then:
+                  - print: ["FAIL ${label}: got '${got}', want the null string"]
+                  - set: [<.fails, { +: [<.fails, 1] }]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [check, ptr<MissingCheck>, { new: MissingCheck }]
+      - call: [check.missing, "get of a missing key", { call: [storage.get, "aiml_test_missing_key"] }]
+      - call: [check.same, "default of a missing key", { call: [storage.get, "aiml_test_missing_key", "images"] }, "images"]
+      - call: [check.missing, "session get of a missing key", { call: [storage.session_get, "aiml_test_missing_key"] }]
+      - decl: [had, i32, { call: [storage.session_delete, "aiml_test_missing_key"] }]
+      - if: { condition: { neq: [had, 0] }, then: [{ print: ["FAIL session delete of a missing key: ${had}"] }, { return: [1] }] }
+      - if: { condition: { gt: [check.fails, 0] }, then: [{ return: [1] }] }
+      - print: ["PASS storage_missing: missing keys are the null string"]
+      - return: [0]

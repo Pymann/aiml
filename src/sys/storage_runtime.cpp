@@ -44,7 +44,9 @@ EM_JS(char*, js_storage_get, (const char* key), {
     const k = UTF8ToString(key);
     let v;
     try { v = window.localStorage.getItem(k); } catch (e) { v = null; }
-    if (v === null) v = "";
+    /* spec/71 §3: a missing key is the null string (0), so storage.get(k, d)
+     * falls back to d in the browser as it does natively. */
+    if (v === null) return 0;
     const len = lengthBytesUTF8(v) + 1;
     const ptr = _malloc(len);
     stringToUTF8(v, ptr, len);
@@ -152,7 +154,9 @@ extern "C" int32_t aiml_storage_is_secure(void) {
 EM_JS(char*, js_session_get, (const char* key), {
     let v;
     try { v = window.sessionStorage.getItem(UTF8ToString(key)); } catch (e) { v = null; }
-    if (v === null) v = "";
+    /* spec/71 §3: a missing key is the null string (0), so storage.get(k, d)
+     * falls back to d in the browser as it does natively. */
+    if (v === null) return 0;
     const len = lengthBytesUTF8(v) + 1;
     const ptr = _malloc(len);
     stringToUTF8(v, ptr, len);

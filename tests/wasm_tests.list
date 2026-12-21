@@ -27,3 +27,4 @@ tests/test_wasm_list_clear_stride.aiml
 # `at`/`get`; it must stay compilable and linkable on wasm32.
 tests/test_builtin_throw_after_list_alloc.aiml
 tests/test_base64.aiml
+tests/test_storage_missing_wasm.aiml
