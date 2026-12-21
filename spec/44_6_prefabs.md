@@ -774,7 +774,7 @@ via the `material:` key on the child.
       u_tint:         [0.4, 0.7, 1.0, 1.0]    # → vec4
       u_facet_freq:   [28.0, 22.0]            # → vec2
       u_layer_count:  { int: 3 }              # → int
-      u_noise:        { tex: "noise.png" }    # → sampler2D
+      u_noise:        { tex: "noise" }        # → sampler2D (asset stem)
 
 - prefab:
     name: LoginPanel
@@ -799,7 +799,24 @@ program-init time regardless of file boundaries.
 | `[a, b, c]`             | `vec3`      |
 | `[a, b, c, d]`          | `vec4`      |
 | `{ int: 42 }`           | `int`       |
-| `{ tex: "path/to.png" }`| `sampler2D` |
+| `{ tex: "noise" }`      | `sampler2D` |
+
+### Texture Uniforms (`tex`)
+
+`tex` takes an **asset stem** or a **file path**:
+
+- **Stem** (recommended): no `/` and no `.`, e.g. `{ tex: "noise" }`. The
+  runtime resolves it through the asset registry (spec/44_7), the same way
+  prefab `texture:` stems and stem `shader:` values are resolved. This works on
+  every target — desktop, APK and web — because the registry knows where the
+  bundled file lives.
+- **Path**: anything with a `/` or a `.`, e.g. `{ tex: "resources/textures/noise.png" }`.
+  Loaded as a raw file path relative to the working directory. Works on
+  desktop; in APK and web bundles the file is usually not found.
+
+A stem that the registry does not know falls back to being loaded as a raw
+path. A texture that cannot be loaded is reported once on stderr
+(`[material] failed to load texture: …`) and leaves the sampler unbound.
 
 ### Built-in Uniforms (always set, no need to declare)
 
@@ -869,7 +886,7 @@ referenced from children by name.
       u_vein_glow:    1.10
       u_pulse_speed:  0.55
       u_count:        { int: 42 }
-      u_noise:        { tex: "resources/textures/noise.png" }
+      u_noise:        { tex: "noise" }    # asset stem; a path works on desktop only
 ```
 
 ### Uniform type detection
@@ -881,7 +898,7 @@ referenced from children by name.
 | `[a, b, c]` | `vec3` | `u_color: [1.0, 0.5, 0.2]` |
 | `[a, b, c, d]` | `vec4` | `u_tint: [0.4, 0.7, 1.0, 1.0]` |
 | `{ int: N }` | `int` | `u_count: { int: 42 }` |
-| `{ tex: "path" }` | `sampler2D` | `u_noise: { tex: "noise.png" }` |
+| `{ tex: "stem" }` or `{ tex: "path" }` | `sampler2D` | `u_noise: { tex: "noise" }` — see "Texture Uniforms (`tex`)" above |
 
 ### Built-in uniforms (always available — no declaration needed in the material)
 
