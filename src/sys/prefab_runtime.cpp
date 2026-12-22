@@ -2387,7 +2387,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                     DrawBatch batch;
                     batch.tex = ch.texture;
                     batch.mode = 1;
-                    const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
+                    /* `color` tints the image (spec/44_6: "sprite tint"). */
+                    const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
                     push_quad(batch, cx, cy, cw, ch_h, 0, 1, 1, 0, col);
                     rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
                     flush_batch(batch);
@@ -4138,6 +4139,9 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
         child.font_name = cd.font_name;
         child.gutter    = cd.gutter;
         child.color = cd.color;
+        /* A sprite's tint is 0xRRGGBBAA; the default 0xFFFFFF (no alpha byte)
+         * means untinted, not cyan. */
+        if (child.type == CHILD_SPRITE && child.color == 0xFFFFFFU) { child.color = 0xFFFFFFFFU; }
         child.visible = cd.visible;
         child.texture = 0;
 

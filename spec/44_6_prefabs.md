@@ -75,7 +75,7 @@ All UI-widget children (`rect`, `button`, `text_input`) accept the following sty
 | `corner_radius` | float | `0.0` | Rounded-corner radius in pixels |
 | `hover_color` | `0xRRGGBBAA` | `0` | (button) fill when mouse hovers |
 | `active_color` | `0xRRGGBBAA` | `0` | (button) fill while pressed; (text_input) fill when focused |
-| `color` | `0xRRGGBBAA` | `0xFFFFFFFF` | Text color (label, button caption, text_input text) |
+| `color` | `0xRRGGBBAA` | `0xFFFFFFFF` | Text color (label, button caption, text_input text); tint of a `sprite` |
 | `label` | string | `""` | Static text. For `label`: displayed text. For `button`: initial caption (can be re-labeled at runtime via `set_text`). For `text_input`: initial value. |
 | `texture` | string (path) | `""` | (button) Optional image. When set, the button renders as a textured sprite — `bg_color` then acts as a tint (`0xFFFFFFFF` = untinted), and `hover_color`/`active_color` provide the interaction tint. `border_color` + `border_width` still draw a frame around the icon. |
 | `font_size` | float | `12` | Font size in pixels (auto-scaled with instance scale) |
@@ -1764,6 +1764,10 @@ for a `button` the text colour instead of the border.  So the call did nothing r
 | `.set_color(child, rgba)` | `color` — sprite tint, rect solid, **label/button text colour** |
 | `.set_bg_color(child, rgba)` | `bg_color` — the visible fill of a `rect`/button |
 | `.set_border_color(child, rgba)` | `border_color` — frame/stroke |
+
+For a `sprite` the image is multiplied by `color`: `0xFFFFFFFF` (the default) leaves it unchanged,
+the alpha byte makes it translucent on top of the instance's `set_alpha`, and 0 counts as unset
+(unchanged). In the prefab the old spelling `0xFFFFFF` also means unchanged.
 
 For a `rect` the fill is `bg_color` and `color` is usually 0; whoever wants to recolour a surface
 needs `set_bg_color`.
