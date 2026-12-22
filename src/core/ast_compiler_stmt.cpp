@@ -1223,9 +1223,9 @@ void Compiler::classifyMapKV(const std::string& kName, const std::string& vName,
                              llvm::GlobalVariable*& valNodes, int32_t& valNodesCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     keyKind = (kName == "string") ? 1 : 0;
-    keyStride = (kName == "string") ? 8 : static_cast<int64_t>(dl.getTypeAllocSize(kTy));
+    keyStride = (kName == "string") ? ctx.ptrStride() : static_cast<int64_t>(dl.getTypeAllocSize(kTy));   // spec/61 §5.7: target pointer
     valNodes = nullptr; valNodesCount = 0;
-    if (vName == "string") { valKind = 1; valStride = 8; }
+    if (vName == "string") { valKind = 1; valStride = ctx.ptrStride(); }
     else if (ctx.isMemV3ContainerHandle(vName)) { valKind = 4; valStride = static_cast<int64_t>(dl.getPointerSize()); }
     else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>' && ctx.interfaces.count(vName.substr(4, vName.size() - 5)) != 0) {
         valKind = 6; valStride = static_cast<int64_t>(dl.getTypeAllocSize(vTyRaw));   // fat pointer
@@ -1240,7 +1240,7 @@ void Compiler::classifyMapKV(const std::string& kName, const std::string& vName,
         if (bci->second.hasHeapFields && bci->second.serNodesVar != nullptr) { valNodes = bci->second.serNodesVar; valNodesCount = bci->second.serNodesCount; }
     }
     else if (ctx.isRefcountModel(vName)) {
-        valKind = 3; valStride = 8;
+        valKind = 3; valStride = ctx.ptrStride();
         // Bare-class key: a memV3 map<K:shared<V>> has vName "shared<V>" (see emitListHandleDecl).
         std::string bareVal = vName;
         if (bareVal.rfind("shared<", 0) == 0 && bareVal.back() == '>') {
@@ -4269,7 +4269,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     std::string vn = col==std::string::npos?std::string("i32"):inr.substr(col+1);
                     const int32_t kk = (kn=="string")?1:0; const int32_t vk = (vn=="string")?1:(ctx.isRefcountModel(vn)?3:0);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_release", ctx.builder.getVoidTy(), {i8p, i32Ty, i64Ty, i32Ty, i64Ty, i8p, i32Ty}),
-                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(8), ctx.builder.getInt32(vk), ctx.builder.getInt64(8), nullp, ctx.builder.getInt32(0) }));
+                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(ctx.ptrStride()), ctx.builder.getInt32(vk), ctx.builder.getInt64(ctx.ptrStride()), nullp, ctx.builder.getInt32(0) }));
                 }
                 static_cast<void>(ctx.builder.CreateStore(newH, slot));
                 return;
@@ -7399,7 +7399,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                     const int32_t kk = (kn == "string") ? 1 : 0;
                     const int32_t vk = (vn == "string") ? 1 : (ctx.isRefcountModel(vn) ? 3 : 0);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_release", ctx.builder.getVoidTy(), {p8, i32Ty, i64Ty, i32Ty, i64Ty, p8, i32Ty}),
-                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(8), ctx.builder.getInt32(vk), ctx.builder.getInt64(8), nullp, ctx.builder.getInt32(0) }));
+                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(ctx.ptrStride()), ctx.builder.getInt32(vk), ctx.builder.getInt64(ctx.ptrStride()), nullp, ctx.builder.getInt32(0) }));
                 }
                 static_cast<void>(ctx.builder.CreateStore(newH, slot));
                 return;

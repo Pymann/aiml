@@ -1062,6 +1062,11 @@ compiled FOR the target — a fallback value of `8` there is the same bug.
 > assumption was in three further places — exactly what a literal does at many sites
 > and what a named size prevents.
 
+> Measured again on 2026-12-22 (the_unknown on Android): `classifyMapKV` and the release of a
+> reassigned map still carried the literal `8` for string keys, string values and model values. The
+> scope drop of a local `map<string:i32>` read past the key array and decremented foreign memory —
+> a trap on some save games, silent corruption on others.  Test: `tests/test_wasm_map_drop_stride.aiml`.
+
 > A descriptor that claims 8 where the generated code indexes at 4 does not fail loudly: the
 > decoder writes element *i* at `base + 8i`, the reader loads it from `base + 4i`. Index 0 agrees
 > **by accident**, so a one-element container works and every larger one yields garbage handles
