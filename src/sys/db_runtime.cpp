@@ -4,6 +4,7 @@
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "float_types.h"
 #include "db_runtime.h"
+#include "db_web.h"      // browser backing of a persistent Kv (spec/31 §6.11)
 #include "string_runtime.h"
 #include <cerrno>
 #include <cstddef>
@@ -244,11 +245,14 @@ struct AimlVecStore {
 struct AimlVecResult {
     const char* id;
     float32_t       score;
+#if UINTPTR_MAX > 0xFFFFFFFFU
     std::array<char, 4> _pad;
+#endif
 };
-static_assert(sizeof(AimlVecResult) == 16, "AimlVecResult must be 16 bytes");
+// The compiler reads this as {ptr, f32}: 16 bytes with 64-bit pointers, 8 on wasm32.
+static_assert(sizeof(AimlVecResult) == 2 * sizeof(void*), "AimlVecResult must be two pointers wide");
 static_assert(offsetof(AimlVecResult, id)    == 0, "id at offset 0");
-static_assert(offsetof(AimlVecResult, score) == 8, "score at offset 8");
+static_assert(offsetof(AimlVecResult, score) == sizeof(void*), "score behind the id");
 
 namespace {
 struct AimlListRaw {
@@ -699,6 +703,18 @@ static void store_col_delete(AimlStore* s, int32_t idx) {
 // Store<T> implementation
 // ─────────────────────────────────────────────────────────────────────────────
 
+#ifdef __EMSCRIPTEN__
+namespace {
+// Only the Kv has a browser backing (spec/31 §6.11).  The other stores work on
+// Emscripten's file system in memory; whoever asks for persistence must hear that.
+void db_web_not_durable(const char* kind, const char* name) {
+    aiml::rt::err_print("[AionDB] ERROR: %s '%s': {persist: true} does not outlive the page in the "
+                        "browser — only Kv is durable there (spec/31 §6.11)\n",
+                        kind, name != nullptr ? name : "");
+}
+}  // namespace
+#endif
+
 extern "C" void* aiml_db_store_open(const char* name, const char* type_name, int64_t elem_size) {
     if (elem_size <= 0) { return nullptr; }
     std::string nm = name != nullptr ? name : "store";
@@ -736,6 +752,9 @@ extern "C" void* aiml_db_store_open_typed(const char* name, const char* type_nam
 
 extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_name,
                                               int64_t elem_size, const char* base_path) {
+#ifdef __EMSCRIPTEN__
+    db_web_not_durable("Store", name);
+#endif
     if (elem_size <= 0) { return nullptr; }
 
     std::string bp = resolve_aiondb_dir(base_path);
@@ -837,6 +856,9 @@ extern "C" void* aiml_db_store_open_persist(const char* name, const char* type_n
 extern "C" void* aiml_db_store_open_typed_persist(const char* name, const char* type_name,
                                                     int64_t elem_size, const char* base_path,
                                                     const AimlTypeNode* nodes, int32_t n_nodes) {
+#ifdef __EMSCRIPTEN__
+    db_web_not_durable("Store", name);
+#endif
     std::string dir = resolve_aiondb_dir(base_path);
     std::string nm = name != nullptr ? name : "store";
     std::string registry_key = dir + nm;
@@ -1224,6 +1246,62 @@ static const uint8_t KV_WAL_SET_BLOB = 3;  // raw binary, no strdup on replay
 // Offers zero-copy append into a sparse-extended WAL file. All writers
 // hold kv->mtx, therefore `wal_used` is race-free.
 
+#ifdef __EMSCRIPTEN__
+// ── Browser backing (spec/31 §6.11) ─────────────────────────────────────────
+// The WAL image lives in the wasm heap and has no file: IndexedDB holds the records
+// (db_web.h).  wal_fd is only the "available" mark that the callers test.
+static constexpr int32_t KV_WEB_FD      = 0x7FFFFFFF;
+static constexpr size_t  KV_WEB_RESERVE = static_cast<size_t>(64) * 1024;
+
+// A fresh, empty image.
+static bool kv_mmap_attach(AimlKv* kv) {
+    void* const p = aiml::rt::mem_alloc(KV_WEB_RESERVE);
+    if (p == nullptr) {
+        aiml::rt::err_print("[AionDB] FATAL: out of memory opening '%s'\n", kv->store_name.c_str());
+        return false;
+    }
+    AimlKvWalHeader hdr = {};
+    aiml::rt::mem_copy(hdr.magic.data(), KV_WAL_MAGIC.data(), 8);
+    hdr.version  = KV_WAL_VERSION;
+    hdr.flags    = kv->ser_nodes != nullptr ? KV_WAL_FLAG_TYPED : 0U;
+    hdr.val_size = kv->val_size;
+    hdr.wal_used = sizeof(hdr);
+    aiml::rt::mem_copy(p, &hdr, sizeof(hdr));
+    kv->wal_mmap      = p;
+    kv->wal_mmap_size = KV_WEB_RESERVE;
+    kv->wal_used      = sizeof(hdr);
+    return true;
+}
+
+namespace {
+static bool kv_mmap_grow(AimlKv* kv, size_t need_size) {
+    if (kv->wal_mmap == nullptr) { return false; }
+    if (need_size <= kv->wal_mmap_size) { return true; }
+    size_t want = kv->wal_mmap_size + kv->wal_mmap_size / 2;
+    if (want < need_size) { want = need_size; }
+    void* p = aiml::rt::mem_resize(kv->wal_mmap, want);
+    if (p == nullptr && want > need_size) {
+        want = need_size;
+        p = aiml::rt::mem_resize(kv->wal_mmap, want);
+    }
+    if (p == nullptr) {
+        aiml::rt::err_print("[AionDB] FATAL: out of memory, '%s' needs %zu bytes\n",
+                            kv->store_name.c_str(), need_size);
+        return false;
+    }
+    kv->wal_mmap      = p;
+    kv->wal_mmap_size = want;
+    return true;
+}
+
+static void kv_mmap_detach(AimlKv* kv) {
+    if (kv->wal_mmap != nullptr) {
+        aiml::rt::mem_release(kv->wal_mmap);
+        kv->wal_mmap      = nullptr;
+        kv->wal_mmap_size = 0;
+    }
+}
+#else
 // Sets up the mmap backing for a freshly opened kv->wal_fd.
 // The file is sparse-extended to a suitable reserve, then mapped.
 // If fstat() already shows a larger file (existing, grown
@@ -1388,6 +1466,20 @@ static void kv_mmap_detach(AimlKv* kv) {
     }
 }
 
+#endif
+
+// Makes room for a whole record.  `val` may point INTO the mapping (a value read from
+// this Kv and written under another key): a grow can move the mapping, so the pointer
+// moves along.
+static void kv_wal_reserve(AimlKv* kv, uint64_t rec_bytes, const void** val) {
+    if (kv->wal_mmap == nullptr || kv->wal_used + rec_bytes <= kv->wal_mmap_size) { return; }
+    const uintptr_t base = reinterpret_cast<uintptr_t>(kv->wal_mmap);
+    const uintptr_t at   = val != nullptr ? reinterpret_cast<uintptr_t>(*val) : 0;
+    const bool inside    = at >= base && at < base + kv->wal_mmap_size;
+    if (!kv_mmap_grow(kv, static_cast<size_t>(kv->wal_used + rec_bytes))) { _exit(1); }
+    if (inside) { *val = &static_cast<const char*>(kv->wal_mmap)[at - base]; }
+}
+
 // Reserves n bytes in the mmap and copies src into it. The caller holds kv->mtx.
 // On reserve overflow: kv_mmap_grow() doubles via ftruncate+mremap.
 static void kv_mmap_append(AimlKv* kv, const void* src, size_t n) {
@@ -1477,6 +1569,12 @@ static void kv_wal_write_set(AimlKv* kv, const char* key, const void* val, uint3
         kv_wal_compact_before_append(kv, &key, &val, val_bytes, key_hold, val_hold);
     }
     uint32_t key_len = static_cast<uint32_t>(aiml::rt::str_length(key));
+    kv_wal_reserve(kv, 9U + static_cast<uint64_t>(key_len) + val_bytes, &val);
+#ifdef __EMSCRIPTEN__
+    if (!kv->compacting) {
+        aiml_db_web_put(kv->store_name.c_str(), key, key_len, val, val != nullptr ? val_bytes : 0, false);
+    }
+#endif
     kv_mmap_append(kv, &KV_WAL_SET, 1);
     kv_mmap_append(kv, &key_len,    4);
     kv_mmap_append(kv,  key,        key_len);
@@ -1492,6 +1590,12 @@ static void kv_wal_write_set_blob(AimlKv* kv, const char* key, const void* val, 
         kv_wal_compact_before_append(kv, &key, &val, val_bytes, key_hold, val_hold);
     }
     uint32_t key_len = static_cast<uint32_t>(aiml::rt::str_length(key));
+    kv_wal_reserve(kv, 9U + static_cast<uint64_t>(key_len) + val_bytes, &val);
+#ifdef __EMSCRIPTEN__
+    if (!kv->compacting) {
+        aiml_db_web_put(kv->store_name.c_str(), key, key_len, val, val != nullptr ? val_bytes : 0, true);
+    }
+#endif
     kv_mmap_append(kv, &KV_WAL_SET_BLOB, 1);
     kv_mmap_append(kv, &key_len,    4);
     kv_mmap_append(kv,  key,        key_len);
@@ -1507,6 +1611,9 @@ static void kv_wal_write_delete(AimlKv* kv, const char* key) {
         kv_wal_compact_before_append(kv, &key, nullptr, 0, key_hold, val_hold);
     }
     uint32_t key_len = static_cast<uint32_t>(aiml::rt::str_length(key));
+#ifdef __EMSCRIPTEN__
+    if (!kv->compacting) { aiml_db_web_del(kv->store_name.c_str(), key, key_len); }
+#endif
     kv_mmap_append(kv, &KV_WAL_DELETE, 1);
     kv_mmap_append(kv, &key_len,       4);
     kv_mmap_append(kv,  key,           key_len);
@@ -2083,12 +2190,84 @@ static void kv_wal_replay(AimlKv* kv, size_t from) {
 // Separate _idx entry points instead of a changed signature: getFunction in the
 // compiler does NOT check signatures (the first declarer wins), and
 // aiml_db_kv_open_persist is also declared in tensor_runtime.cpp.
+#ifdef __EMSCRIPTEN__
+namespace {
+// Reads the records of kv->store_name from IndexedDB into a fresh image.  On failure
+// the previous image and index stay as they were.
+static bool kv_web_fill(AimlKv* kv) {
+    uint8_t* const block = aiml_db_web_load(kv->store_name.c_str());
+    if (block == nullptr) {
+        char* const why = aiml_db_web_error();
+        aiml::rt::err_print("[AionDB] ERROR: cannot read persistent KV '%s' from the browser (%s)\n",
+                            kv->store_name.c_str(), why != nullptr ? why : "");
+        aiml::rt::mem_release(why);
+        return false;
+    }
+    kv_mmap_detach(kv);
+    if (!kv_mmap_attach(kv)) { aiml::rt::mem_release(block); return false; }
+    kv_decoded_clear_all(kv);
+    kv->index.clear();
+    kv->blob_only  = false;
+    kv->compacting = true;      // the records come from the store: do not report them back
+    uint32_t count = 0;
+    aiml::rt::mem_copy(&count, block, 4);
+    const uint8_t* at = &block[4];
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t key_len = 0;
+        uint32_t val_len = 0;
+        aiml::rt::mem_copy(&key_len, at, 4);
+        aiml::rt::mem_copy(&val_len, &at[4], 4);
+        const bool blob = at[8] != 0;
+        const std::string key(reinterpret_cast<const char*>(&at[9]), key_len);
+        const uint8_t* const val = &at[9U + key_len];
+        if (blob) {
+            kv->blob_only = true;
+            kv_wal_write_set_blob(kv, key.c_str(), val, val_len);
+        } else {
+            kv_wal_write_set(kv, key.c_str(), val, val_len);
+        }
+        kv->index[key] = AimlKvValueLoc{kv->wal_used - val_len, val_len};
+        at = &val[val_len];
+    }
+    kv->compacting = false;
+    aiml::rt::mem_release(block);
+    return true;
+}
+
+// Browser counterpart of the two open functions below.  Without usable IndexedDB the
+// store is UNAVAILABLE as with an unreadable WAL: reads empty, writes refused.
+static AimlKv* kv_web_open(const std::string& registry_key, int64_t val_size,
+                           const AimlTypeNode* nodes, int32_t n_nodes) {
+    auto it = persistent_kvs_by_name().find(registry_key);
+    if (it != persistent_kvs_by_name().end()) {
+        kv_guard_reopen(it->second, registry_key, val_size, nodes, n_nodes);   // spec/31 §6.10
+        return it->second;
+    }
+    AimlKv* const kv = new AimlKv();
+    kv->val_size   = val_size;
+    kv->ser_nodes  = nodes;
+    kv->ser_n      = n_nodes;
+    kv->persistent = true;
+    kv->store_name = registry_key;
+    kv->wal_path   = registry_key;
+    if (kv_web_fill(kv)) { kv->wal_fd = KV_WEB_FD; }
+    persistent_kvs_by_name()[registry_key] = kv;
+    persistent_kvs().push_back(kv);
+    return kv;
+}
+}  // namespace
+#endif
+
 namespace {
 static void* kv_open_persist_impl(const char* name, int64_t val_size,
                                   const char* base_path, bool index_dump) {
     std::string dir = resolve_aiondb_dir(base_path);
     std::string nm  = name != nullptr ? name : "kv";
     std::string registry_key = dir + nm;
+#ifdef __EMSCRIPTEN__
+    static_cast<void>(index_dump);   // no file, no dump: the index is built on open
+    return kv_web_open(registry_key, val_size, nullptr, 0);
+#endif
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
     auto it = persistent_kvs_by_name().find(registry_key);
@@ -2151,15 +2330,53 @@ extern "C" int32_t aiml_db_kv_checkpoint(void* kv_ptr) {
     if (kv_ptr == nullptr) { return -1; }
     AimlKv* const kv = static_cast<AimlKv*>(kv_ptr);
     std::lock_guard<std::mutex> lock(kv->mtx);
+#ifdef __EMSCRIPTEN__
+    // Nothing to compact in the browser; what remains of a checkpoint is its promise
+    // that everything written so far is durable (spec/31 §6.11).
+    if (!kv->persistent) { return 0; }
+    return kv->wal_fd < 0 ? -1 : aiml_db_web_flush();
+#else
     if (!kv->persistent || kv->wal_fd < 0) { return 0; }
     kv_checkpoint_locked(kv);
     return 0;
+#endif
+}
+
+// db.write_error() — why the last write of a persistent Kv did not reach the browser's
+// storage, "" if it did.  Natively a failing write is reported at the call itself.
+extern "C" char* aiml_db_write_error(void) {
+#ifdef __EMSCRIPTEN__
+    char* const why = aiml_db_web_error();
+    char* const out = aiml_str_dup(why != nullptr ? why : "");
+    aiml::rt::mem_release(why);
+    return out;
+#else
+    return aiml_str_dup("");
+#endif
 }
 
 namespace {
 // The rewrite itself.  The caller holds kv->mtx; called by kv.checkpoint and by
 // the compaction on grow (spec/31 §6.3.1).  In the anonymous namespace like its
 // forward declaration next to kv_wal_write_set.
+#ifdef __EMSCRIPTEN__
+static void kv_checkpoint_locked(AimlKv* kv) {
+    // Browser: only the compaction on grow comes here.  The live records move into a
+    // fresh image; IndexedDB holds no dead ones.
+    void* const old_mmap = kv->wal_mmap;
+    const auto  old_index = std::move(kv->index);
+    kv->index.clear();
+    if (!kv_mmap_attach(kv)) { _exit(1); }
+    kv->compacting = true;
+    for (const auto& [k, loc] : old_index) {
+        const void* const val = &static_cast<const char*>(old_mmap)[loc.offset];
+        kv_wal_write_set(kv, k.c_str(), val, loc.length);
+        kv->index[k] = AimlKvValueLoc{kv->wal_used - loc.length, loc.length};
+    }
+    kv->compacting = false;
+    aiml::rt::mem_release(old_mmap);
+}
+#else
 static void kv_checkpoint_locked(AimlKv* kv) {
     kv->compacting = true;
     // Crash-safe Compaction via Temp-File + atomic rename.
@@ -2316,6 +2533,7 @@ static void kv_checkpoint_locked(AimlKv* kv) {
     kv_sidx_write_all(kv);
     kv->compacting = false;
 }
+#endif
 }  // namespace
 
 // Reload: re-read WAL from the beginning so cross-process writes become visible.
@@ -2324,6 +2542,10 @@ extern "C" void aiml_db_kv_reload(void* kv_ptr) {
     AimlKv* const kv = static_cast<AimlKv*>(kv_ptr);
     std::lock_guard<std::mutex> lock(kv->mtx);
     if (!kv->persistent || kv->wal_path.empty()) { return; }
+#ifdef __EMSCRIPTEN__
+    if (kv_web_fill(kv)) { kv->wal_fd = KV_WEB_FD; }   // another tab may have written
+    return;
+#endif
     // Close existing fd and reopen fresh so we see any bytes written by other processes
     kv_mmap_detach(kv);
     if (kv->wal_fd >= 0) { static_cast<void>(close(kv->wal_fd)); }
@@ -2377,6 +2599,10 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
     std::string dir = resolve_aiondb_dir(base_path);
     std::string nm  = name != nullptr ? name : "kv";
     std::string registry_key = dir + nm;
+#ifdef __EMSCRIPTEN__
+    static_cast<void>(index_dump);
+    return kv_web_open(registry_key, val_size, nodes, n_nodes);
+#endif
 
     std::lock_guard<std::mutex> lock(g_db_mutex);
     auto it = persistent_kvs_by_name().find(registry_key);
@@ -2843,6 +3069,10 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
         // Truncate WAL — clear is atomic. Detach mmap first (truncate would
         // invalidate the mapping), re-init header, re-attach mmap.
         kv_mmap_detach(kv);
+#ifdef __EMSCRIPTEN__
+        aiml_db_web_clear(kv->store_name.c_str());
+        if (!kv_mmap_attach(kv)) { _exit(1); }
+#else
         const bool typed = (kv->ser_nodes != nullptr);
         bool rewritten = ftruncate(kv->wal_fd, 0) == 0;
         if (rewritten) { rewritten = kv_wal_init_header(kv->wal_fd, typed, kv->val_size); }
@@ -2858,6 +3088,7 @@ extern "C" void aiml_db_kv_clear(void* kv_ptr) {
             _exit(1);
         }
         // wal_used was read from the header by kv_mmap_attach
+#endif
     }
     // Decoded-Cache leeren (typed)
     kv_decoded_clear_all(kv);
@@ -2897,6 +3128,9 @@ extern "C" void aiml_db_kv_evict(void* kv_ptr) {
     std::lock_guard<std::mutex> lock(kv->mtx);
     // Decoded-cache (typed) freigeben
     kv_decoded_clear_all(kv);
+#ifdef __EMSCRIPTEN__
+    if (kv->persistent) { return; }   // the image in the heap is what `get` reads (spec/31 §6.11)
+#endif
     if (kv->persistent) {
         // 1) Shrink the mapping to the actual end of the WAL → virtual
         //    address space is returned, the apparent file size drops.
@@ -3192,6 +3426,9 @@ static void vec_wal_replay(AimlVecStore* vs) {
 
 extern "C" void* aiml_db_vec_open_persist(const char* name, int32_t dims,
                                             const char* base_path) {
+#ifdef __EMSCRIPTEN__
+    db_web_not_durable("VecStore", name);
+#endif
     if (dims <= 0) { return nullptr; }
     std::string dir = resolve_aiondb_dir(base_path);
     std::string nm = name != nullptr ? name : "vec";
@@ -3329,7 +3566,9 @@ extern "C" void aiml_db_vec_search_checked(void* vs_ptr, const float32_t* query,
         AimlVecResult* const r = static_cast<AimlVecResult*>(aiml::rt::mem_alloc(sizeof(AimlVecResult)));
         r->id = aiml_str_dup(vs->ids[scores[i].second].c_str());
         r->score = scores[i].first;
+#if UINTPTR_MAX > 0xFFFFFFFFU
         aiml::rt::mem_fill(r->_pad.data(), 0, 4);
+#endif
         list->data[i] = r;
     }
     list->size = actual_k;
@@ -3367,6 +3606,9 @@ extern "C" void* aiml_db_ts_open(const char* name, int64_t elem_size) {
 
 extern "C" void* aiml_db_ts_open_persist(const char* name, int64_t elem_size,
                                            const char* base_path) {
+#ifdef __EMSCRIPTEN__
+    db_web_not_durable("TimeSeries", name);
+#endif
     if (elem_size <= 0) { return nullptr; }
     std::string dir = resolve_aiondb_dir(base_path);
     std::string nm  = name != nullptr ? name : "ts";

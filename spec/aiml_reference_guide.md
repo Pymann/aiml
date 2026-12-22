@@ -270,6 +270,7 @@ The core embedded database API.
 - **`[db.begin]`**, **`[db.commit]`**, **`[db.rollback]`**: Acid transaction wrapping.
 - **`[db.begin_frame, time: i64]`**, **`[db.end_frame]`**: Game-tick sync blocks assigning static timestamps to mutating clusters natively.
 - **`[db.checkpoint]`**, **`[db.auto_checkpoint, n: i32]`**, **`[db.reload_kv, st: Kv]`**: Write-Ahead-Log synchronization flushing.
+- **`[db.write_error]`** → string: in the browser why the last write of a persistent Kv was refused, `""` = none (spec/31 §6.11).
 
 ### 4.6 Math & Linear Algebra (`math`)
 Uses scalar value types / SSE-NEON intrinsics.

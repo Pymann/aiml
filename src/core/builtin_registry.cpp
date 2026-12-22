@@ -6890,6 +6890,16 @@ void registerBuiltins(CompilerContext& ctx) {
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {}));
         };
 
+        // db.write_error() → string: why the last write of a persistent Kv did not reach
+        // the browser's storage, "" = durable or natively (spec/31 §6.11)
+        db.builtinFuncs["write_error"] = [](CompilerContext& ctx,
+                const std::vector<IRValue*>&) -> IRValue* {
+            llvm::Type* i8p = llvm::PointerType::getUnqual(ctx.context);
+            llvm::Value* res = ctx.builder.CreateCall(ctx.getFunction("aiml_db_write_error", i8p, {}), {});
+            AIML::AST::aimlTrackStringTemp(ctx, res);
+            return ctx.ir_gen->wrap(res);
+        };
+
         // db.reload_kv(kv_handle) → void
         // Re-reads the WAL from disk so cross-process writes become visible.
         db.builtinFuncs["reload_kv"] = [](CompilerContext& ctx,

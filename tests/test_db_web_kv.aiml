@@ -1,0 +1,118 @@
+# spec/31 §6.11: a persistent Kv in the browser.  Without a page (node) there is no
+# IndexedDB; tests/wasm/db_web/ runs this file in a browser, where main is entered three
+# times: write, read back after a reload, read back after changes and another reload.
+# Natively it checks the same calls against the WAL file.
+#
+# The run number is kept in the store itself, so the file needs no arguments.
+
+- model:
+    name: WebZone
+    fields:
+      - [zone_id, string]
+      - [ground,  list<string>]
+      - [level,   i32]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [runs, Kv<string:i32>, { call: [db.open_kv, "webtest_runs", {persist: true, path: "webtest/"}] }]
+      - decl: [texts, Kv<string:string>, { call: [db.open_kv, "webtest_texts", {persist: true, path: "webtest/"}] }]
+      - decl: [zones, Kv<string:WebZone>, { call: [db.open_kv, "webtest_zones", {persist: true, path: "webtest/"}] }]
+      - decl: [why, string, { call: [db.write_error] }]
+      - if: [{ gt: [why.len, 0] }, true]
+        then:
+          - print: ["FAIL open: ${why}"]
+          - return: 1
+      - decl: [run, i32, { +: [{ call: [runs.get, "run"] }, 1] }]
+      - decl: [red, i32, 0]
+      - print: ["run ${run}: ${texts.len} texts, ${zones.len} zones"]
+      - decl: [idx, i32, 0]
+
+      - if: [{ eq: [run, 1] }, true]
+        then:
+          - while:
+              condition: { lt: [idx, 300] }
+              body:
+                - decl: [zone, WebZone]
+                - set: [zone.zone_id, "zone_${idx}"]
+                - set: [zone.level, idx]
+                - call: [zone.ground.push, "..==~~ä${idx}"]
+                - call: [zone.ground.push, "^^^^"]
+                - call: [zones.set, "zone_${idx}", zone]
+                - call: [texts.set, "text_${idx}", "Wert ü ${idx}"]
+                - set: [idx, { +: [idx, 1] }]
+          # overwriting one key again and again must neither grow the image nor lose the last value
+          - set: [idx, 0]
+          - decl: [long, string, ""]
+          - while:
+              condition: { lt: [idx, 1000] }
+              body:
+                - set: [long, "${long}x"]
+                - set: [idx, { +: [idx, 1] }]
+          - set: [idx, 0]
+          - while:
+              condition: { lt: [idx, 3000] }
+              body:
+                - call: [texts.set, "hot", "${long}${idx}"]
+                - set: [idx, { +: [idx, 1] }]
+          - call: [texts.delete, "text_7"]
+          - call: [texts.set, "empty", ""]
+        else:
+          - decl: [want, i32, 301]
+          - if: [{ eq: [run, 3] }, true]
+            then: [{ set: [want, 1] }]
+          - if: [{ neq: [texts.len, want] }, true]
+            then:
+              - print: ["FAIL ${texts.len} texts instead of ${want}"]
+              - set: [red, 1]
+          - if: [{ neq: [zones.len, 300] }, true]
+            then:
+              - print: ["FAIL ${zones.len} zones"]
+              - set: [red, 1]
+          - while:
+              condition: { lt: [idx, 300] }
+              body:
+                - decl: [seen, WebZone, { call: [zones.get_copy, "zone_${idx}"] }]
+                - decl: [level, i32, idx]
+                - if: [{ and: [{ eq: [run, 3] }, { eq: [idx, 5] }] }, true]
+                  then: [{ set: [level, 999] }]
+                - if: [{ or: [{ neq: [seen.level, level] }, { neq: [seen.ground.len, 2] }, { neq: [{ at: [seen.ground, 0] }, "..==~~ä${idx}"] }] }, true]
+                  then:
+                    - print: ["FAIL zone ${idx}: level ${seen.level}, ${seen.ground.len} rows"]
+                    - set: [red, 1]
+                - set: [idx, { +: [idx, 1] }]
+
+      - if: [{ eq: [run, 2] }, true]
+        then:
+          - decl: [hot, string, { call: [texts.get, "hot"] }]
+          - if: [{ or: [{ neq: [hot.len, 1004] }, { eq: [{ call: [texts.has, "text_7"] }, 1] }, { eq: [{ call: [texts.has, "empty"] }, 0] }] }, true]
+            then:
+              - print: ["FAIL hot ${hot.len}, text_7 or empty wrong"]
+              - set: [red, 1]
+          - if: [{ neq: [{ call: [texts.get, "text_299"] }, "Wert ü 299"] }, true]
+            then:
+              - print: ["FAIL text_299"]
+              - set: [red, 1]
+          - decl: [five, WebZone, { call: [zones.get_copy, "zone_5"] }]
+          - set: [five.level, 999]
+          - call: [zones.set, "zone_5", five]
+          - call: [texts.clear]
+          - call: [texts.set, "after", "clear"]
+      - if: [{ eq: [run, 3] }, true]
+        then:
+          - if: [{ neq: [{ call: [texts.get, "after"] }, "clear"] }, true]
+            then:
+              - print: ["FAIL text after clear"]
+              - set: [red, 1]
+          - call: [texts.clear]
+          - call: [zones.clear]
+          - set: [run, 0]
+      - call: [runs.set, "run", run]
+      - if: [{ neq: [{ call: [db.checkpoint] }, 0] }, true]
+        then:
+          - print: ["FAIL not durable: ${{ call: [db.write_error] }}"]
+          - set: [red, 1]
+      - if: [{ eq: [red, 0] }, true]
+        then: [{ print: ["PASS"] }]
+      - return: red

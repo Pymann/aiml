@@ -96,6 +96,7 @@ void*   aiml_db_kv_open_typed_persist_idx(const char* name, int64_t val_size,
                                            const AimlTypeNode* nodes, int32_t n_nodes,
                                            int32_t index_dump);
 int32_t aiml_db_kv_checkpoint(void* kv_ptr);  // compact WAL to current state
+char*   aiml_db_write_error(void);            // browser: why the last write failed, "" = it did not
 void    aiml_db_kv_reload(void* kv_ptr);      // re-read WAL from disk (cross-process sync)
 void    aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, int64_t val_size);
 void*   aiml_db_kv_get(void* kv_ptr, const char* key);

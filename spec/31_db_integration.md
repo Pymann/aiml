@@ -1604,6 +1604,54 @@ compiler error, not a word at runtime, a record read as something foreign.  Foun
 2026-11-11 in datacreatures (an aborted repository pilot), reproduced in
 `tests/kv_typ_divergenz/`.
 
+### 6.11 Persistent `Kv` in the browser (wasm32)
+
+`db.open_kv(name, {persist: true})` keeps its data in the browser as well: across a
+reload of the page and a restart of the app (WebView included).  The program does
+not change; what lies underneath does.
+
+**Why not the WAL file.**  Natively the kernel writes the pages of the `MAP_SHARED`
+mapping back.  Emscripten's `mmap` is a private copy and its file system lives in
+memory: the store worked and was empty after the next start.
+
+**Backing.**  IndexedDB, database `aiondb`, one entry per key (`[store, key]`, where
+`store` is the resolved directory plus name, §6.4).  The WAL image stays in the wasm
+heap, so §6.7 (pointer lifetime) and every read path are unchanged.  A `set` writes
+exactly one entry, however large the store is.  There is no `.kvwal`, no dump
+(`index_dump` is ignored) and nothing to compact.
+
+| Call | In the browser |
+|---|---|
+| `db.open_kv(..., {persist: true})` | reads the whole store; **suspends** the program |
+| `set` / `set_blob` / `delete` / `clear` | changes the image at once, queues the change |
+| `db.checkpoint` | waits until everything queued is durable; `0`, or `-1` if the browser refused.  **Suspends** |
+| `db.reload_kv` | waits for the queue, then reads again (another tab may have written).  **Suspends** |
+| `db.kv_evict` | drops decoded values only |
+| `db.write_error` | text of the last refused write or open, `""` if the last one succeeded |
+
+**When is a write durable.**  Queued changes are handed to the browser as soon as the
+program gives control back, at the latest at the end of the frame, and when the page
+is hidden or left.  From there the browser needs a few milliseconds; a page that is
+destroyed within them loses that last transaction.  All changes made without giving control back form **one**
+IndexedDB transaction, across all stores: after a crash either all of them are there
+or none.  Whoever must know waits with `db.checkpoint`.
+
+**A refused write** (`QuotaExceededError`: the device is full) loses nothing in the
+running program: the changes stay queued and are tried again every 5 seconds and
+with every further change.  `db.write_error` says so without waiting, so that a
+program can ask after saving and tell its user.  Natively it is always `""`.
+
+**No IndexedDB** (node, some private modes): the store is unavailable as with an
+unreadable WAL.  Reads are empty, writes are refused with a message, `db.write_error`
+names the reason.
+
+**Limits.**  The program links with `-sASYNCIFY=1`; without it the link fails.  The
+whole store is held in memory.  `Store<T>`, `VecStore` and `TimeSeries` with
+`persist: true` have no browser backing: opening one says so on stderr, and its data
+ends with the page.  `db.tx_*` is not part of the wasm runtime.
+
+Tests: `tests/test_db_web_kv.aiml`, in a browser with `tests/wasm/db_web/`.
+
 ---
 
 ## 7. Schema Evolution — Integration with Hot-Reload

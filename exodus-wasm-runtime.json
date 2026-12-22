@@ -283,6 +283,8 @@
         "src/sys/ui_runtime.cpp",
         "src/sys/prefab_runtime.cpp",
         "src/sys/storage_runtime.cpp",
+        "src/sys/db_runtime.cpp",
+        "src/sys/db_web.cpp",
         "src/sys/hash_crc_runtime.cpp",
         "src/sys/sha256.cpp",
         "src/sys/base64_runtime.cpp",

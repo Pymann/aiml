@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>db_web</title>
+<!--
+  spec/31 §6.11 in a real browser.  Build tests/test_db_web_kv.aiml as page.html next to
+  this file and serve the directory:
+
+    aiml tests/test_db_web_kv.aiml --target wasm32 --emit-main -o page.ll
+    em++ page.ll -o page.html -L<venv>/lib/wasm32 -laiml_wasm -fexceptions \
+         -sASYNCIFY=1 -sALLOW_MEMORY_GROWTH=1 -sASSERTIONS=2
+
+  Three starts of the program (write, read, read again), each in a fresh frame, then the
+  write queue against a browser that refuses to write.  Result: the line "ALL PASS".
+-->
+<pre id="log"></pre>
+<script>
+const log = t => { document.getElementById("log").textContent += t + "\n"; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function start() {
+  const f = document.createElement("iframe");
+  f.src = "page.html";
+  document.body.appendChild(f);
+  for (let i = 0; i < 300; i++) {
+    await wait(100);
+    const o = f.contentDocument && f.contentDocument.getElementById("output");
+    if (o && /PASS|FAIL/.test(o.value)) { await wait(100); return [f, o.value.trim()]; }
+  }
+  return [f, "FAIL no answer in 30 s"];
+}
+
+function stored(name) {
+  return new Promise((ok, bad) => {
+    const rq = indexedDB.open("aiondb");
+    rq.onerror = () => bad(rq.error);
+    rq.onsuccess = () => {
+      const g = rq.result.transaction("kv").objectStore("kv").getAll(IDBKeyRange.bound([name], [name, []]));
+      g.onsuccess = () => { rq.result.close(); ok(g.result.map(v => v.b[0])); };
+    };
+  });
+}
+
+(async () => {
+  let red = 0;
+  const check = (what, ok) => { log((ok ? "ok   " : "FAIL ") + what); if (!ok) red++; };
+  await new Promise(r => { const d = indexedDB.deleteDatabase("aiondb"); d.onsuccess = d.onerror = r; });
+  let frame;
+  for (let run = 1; run <= 3; run++) {
+    if (frame) frame.remove();
+    const [f, text] = await start();
+    frame = f;
+    check("start " + run + ": " + text.replace(/\n/g, " | "), text.startsWith("run " + run + ":") && !/FAIL/.test(text));
+  }
+
+  const w = frame.contentWindow, W = w.aimlDbWeb;
+  const put = (s, k, v) => W.add({ s: s, k: new w.Uint8Array([k]), v: { b: new w.Uint8Array([v]), r: 0 } });
+  const flush = () => new Promise(r => { W.waiters.push(r); W.flush(); });
+  const real = w.IDBObjectStore.prototype.put;
+  w.IDBObjectStore.prototype.put = function () { this.transaction.abort(); throw new w.DOMException("full", "QuotaExceededError"); };
+  put("t/", 1, 10); put("t/", 2, 20);
+  check("a refused write is reported", await flush() === -1 && W.error.length > 0);
+  put("t/", 1, 11);
+  W.add({ s: "u/", k: null, v: null });
+  w.IDBObjectStore.prototype.put = real;
+  check("the next try succeeds", await flush() === 0 && W.error === "");
+  check("newer value wins over the queued one", (await stored("t/")).join() === "11,20");
+  put("t/", 3, 30); W.add({ s: "t/", k: null, v: null }); put("t/", 4, 40);
+  check("clear keeps its place in the order", await flush() === 0 && (await stored("t/")).join() === "40");
+  put("t/", 5, 50);
+  await wait(50);           // nobody waits for the answer; the browser needs a few ms
+  frame.remove();
+  await wait(300);
+  check("a change survives leaving the page 50 ms later", (await stored("t/")).join() === "40,50");
+  log(red ? "RED " + red : "ALL PASS");
+})().catch(e => log("FAIL " + e));
+</script>
