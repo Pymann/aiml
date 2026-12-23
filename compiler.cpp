@@ -2795,6 +2795,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_persist",     jitSymbolAddress(&aiml_db_kv_open_persist));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed",        jitSymbolAddress(&aiml_db_kv_open_typed));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed_persist",jitSymbolAddress(&aiml_db_kv_open_typed_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_layout",            jitSymbolAddress(&aiml_db_kv_layout));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_checkpoint",       jitSymbolAddress(&aiml_db_kv_checkpoint));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_reload",           jitSymbolAddress(&aiml_db_kv_reload));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_set",              jitSymbolAddress(&aiml_db_kv_set));

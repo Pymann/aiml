@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>kv_evolution</title>
+<!--
+  spec/31 §7 in a real browser.  Build tests/test_kv_schema_evolution.aiml as page.html next
+  to this file (commands: tests/wasm/db_web/index.html) and serve the directory.
+
+  Three starts of the program, each in a fresh frame.  Each finds the records of the start
+  before under the store names it opens them with: this page copies them over in IndexedDB.
+  Result: the line "ALL PASS".
+-->
+<pre id="log"></pre>
+<script>
+const log = t => { document.getElementById("log").textContent += t + "\n"; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const done = rq => new Promise((ok, bad) => { rq.onsuccess = () => ok(rq.result); rq.onerror = () => bad(rq.error); });
+
+async function start() {
+  const f = document.createElement("iframe");
+  f.src = "page.html";
+  document.body.appendChild(f);
+  let text = "FAIL no answer in 30 s";
+  for (let i = 0; i < 300; i++) {
+    await wait(100);
+    const o = f.contentDocument && f.contentDocument.getElementById("output");
+    if (o && /PASS|FAIL|NEXT/.test(o.value)) { await wait(300); text = o.value.trim(); break; }
+  }
+  f.remove();
+  return text;
+}
+
+async function copyOn(from, to) {
+  const db = await done(indexedDB.open("aiondb"));
+  const os = db.transaction("kv", "readwrite").objectStore("kv");
+  const keys = await done(os.getAllKeys());
+  let n = 0;
+  for (const k of keys) {
+    const at = k[0].indexOf(from);
+    if (at < 0 || k[0].startsWith("./", at + from.length)) continue;
+    os.put(await done(os.get(k)), [k[0].slice(0, at) + to + k[0].slice(at + from.length), k[1]]);
+    n++;
+  }
+  await new Promise(r => { os.transaction.oncomplete = r; });
+  db.close();
+  return n;
+}
+
+(async () => {
+  await new Promise(r => { const d = indexedDB.deleteDatabase("aiondb"); d.onsuccess = d.onerror = r; });
+  let red = 0;
+  const want = ["NEXT 2", "NEXT 3", "PASS"];
+  for (let run = 0; run < 3; run++) {
+    const text = await start();
+    const good = text.endsWith(want[run]) && !/FAIL/.test(text);
+    log((good ? "ok   " : "FAIL ") + "start " + (run + 1) + ": " + text.replace(/\n/g, " | "));
+    if (!good) { red++; break; }
+    if (run < 2) log("     " + await copyOn("kv_evo/" + "./".repeat(run), "kv_evo/" + "./".repeat(run + 1)) + " entries copied on");
+  }
+  log(red ? "RED " + red : "ALL PASS");
+})().catch(e => log("FAIL " + e));
+</script>

@@ -1987,8 +1987,8 @@ extern "C" int32_t aiml_ser_decode(const char*         blob,
             if (stored_fp != exp_fp) {
                 aiml::rt::err_print("[ser-FATAL] SerializationFormatException: incompatible KV "
                         "blob (schema fp stored=0x%08x expected=0x%08x, n_nodes=%d) — data "
-                        "was written by a different struct layout (stale after a model "
-                        "change); wipe + reseed this KV.\n", stored_fp, exp_fp, n_nodes);
+                        "was written by a different struct layout, and that layout is not "
+                        "stored with it (spec/31 §7).\n", stored_fp, exp_fp, n_nodes);
                 g_dec_error = true;
                 return -2;   // leave `out` zero-inited → null strings/empty lists (safe, no crash)
             }

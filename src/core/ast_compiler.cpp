@@ -5049,6 +5049,18 @@ static std::vector<AimlTypeNode> serFieldSubtree(
 // classgroup-collaborator skip a few lines down.
 static thread_local std::set<std::string> g_serActivePath;
 
+// spec/31 §7: while the layout table of a Kv value type is built, every field subtree is
+// tagged in its (otherwise unused) _pad with the number of its entry here, so the table can
+// be written in node order.  Null at all other times: emitted descriptors keep _pad = 0.
+struct SerFieldTag { std::string name; std::string typeName; std::shared_ptr<Expr> init; llvm::Type* slot; };
+static thread_local std::vector<SerFieldTag>* g_serFieldTags = nullptr;
+static void serTagField(std::vector<AimlTypeNode>& sub, const std::string& name,
+                        const CompilerContext::StructMember& mem) {
+    if (g_serFieldTags == nullptr || sub.empty()) { return; }
+    g_serFieldTags->push_back({name, mem.typeName, mem.initValue, mem.type});
+    sub[0]._pad = static_cast<int32_t>(g_serFieldTags->size());
+}
+
 // Build a flat DFS descriptor node array for typeName.  Root is at index 0.
 // offset = byte offset of this value within its parent struct (0 = top-level).
 static std::vector<AimlTypeNode> serBuildSubtree(
@@ -5280,6 +5292,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
             if (mem.is_collaborator) { continue; }
             fsubs.push_back(serFieldSubtree(mem.typeName,
                 static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl, purpose));
+            serTagField(fsubs.back(), mn, mem);
         }
         if (onPath) { g_serActivePath.erase(typeName); }
         auto structNodes = serBuildStructNodes(fsubs, 0, inner_sz);  // struct root at index 0 of subvec
@@ -5310,6 +5323,7 @@ static std::vector<AimlTypeNode> serBuildSubtree(
                 if (mem.is_collaborator) { continue; }
                 fsubs.push_back(serFieldSubtree(mem.typeName,
                     static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl, purpose));
+                serTagField(fsubs.back(), mn, mem);
             }
             if (onPath) { g_serActivePath.erase(typeName); }
             return serBuildStructNodes(fsubs, offset, sz);
@@ -5479,6 +5493,97 @@ static void rebuildSerNodesFor(CompilerContext& ctx, const std::string& typeName
     if (onPath) { g_serActivePath.erase(typeName); }
     auto nodes = serBuildStructNodes(fsubs, 0, sz);
     serEmitGlobal(typeName, nodes, ctx, ci);
+}
+
+// spec/31 §7: what a Kv needs beyond the type nodes to read records of an older version of
+// its value type — per node: field name, declared type, "exists from the start", default.
+// Format: aiml::layout::from_compiler.  "" if the table does not fit the emitted nodes.
+std::string Compiler::kvLayoutTable(const std::string& typeName) {
+    const auto it = ctx.classes.find(typeName);
+    if (it == ctx.classes.end() || it->second.type == nullptr) { return ""; }
+    std::vector<SerFieldTag> tags;
+    g_serFieldTags = &tags;
+    llvm::DataLayout dl(ctx.module().getDataLayout());
+    // The struct itself, not the reference a refcounted model would be as a field.
+    const auto& ci = it->second;
+    const llvm::StructLayout* const sl = dl.getStructLayout(ci.type);
+    std::vector<std::pair<std::string, CompilerContext::StructMember>> sm(ci.members.begin(), ci.members.end());
+    std::sort(sm.begin(), sm.end(), [](auto& a, auto& b){ return a.second.index < b.second.index; });
+    const bool onPath = g_serActivePath.insert(typeName).second;
+    std::vector<std::vector<AimlTypeNode>> fsubs;
+    for (auto& [mn, mem] : sm) {
+        if (mem.is_collaborator) { continue; }
+        fsubs.push_back(serFieldSubtree(mem.typeName, static_cast<int32_t>(sl->getElementOffset(mem.index)), ctx, dl));
+        serTagField(fsubs.back(), mn, mem);
+    }
+    if (onPath) { g_serActivePath.erase(typeName); }
+    g_serFieldTags = nullptr;
+    const auto nodes = serBuildStructNodes(fsubs, 0, static_cast<int32_t>(dl.getTypeAllocSize(ci.type)));
+    if (static_cast<int32_t>(nodes.size()) != ci.serNodesCount) { return ""; }
+
+    std::string out;
+    const auto text = [&out](const std::string& s) {
+        const uint32_t n = static_cast<uint32_t>(s.size());
+        for (int32_t i = 0; i < 4; i++) { out.push_back(static_cast<char>((n >> (8 * i)) & 0xFFU)); }
+        out += s;
+    };
+    for (const AimlTypeNode& n : nodes) {
+        if (n._pad == 0) { text(""); text(""); out.push_back(0); text(""); continue; }
+        const SerFieldTag& t = tags[static_cast<size_t>(n._pad - 1)];
+        text(t.name);
+        text(t.typeName);
+        const bool wrapped = t.typeName.rfind("ptr<", 0) == 0 || t.typeName.rfind("ref<", 0) == 0
+                          || t.typeName.rfind("shared<", 0) == 0;
+        out.push_back(n.kind == AIML_TD_MODEL && !wrapped ? 1 : 0);
+        std::string def;
+        if (auto* const lit = dynamic_cast<LiteralExpr*>(t.init.get()); lit != nullptr && n.kind == AIML_TD_STRING) {
+            if (lit->type == "string") { def = lit->value; }
+        } else if (t.init != nullptr && t.slot != nullptr
+                   && (t.slot->isIntegerTy() || t.slot->isFloatingPointTy())) {
+            // The same conversions as for a fresh instance; the builder folds constants.  A
+            // default that is no constant reads as zero, as in sys.deserialize (F29-16).
+            IRValue* const v = visitExpression(t.init.get());
+            llvm::Value* raw = v != nullptr ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(v)) : nullptr;
+            if (raw != nullptr && llvm::isa<llvm::Constant>(raw)) {
+                llvm::Type* const from = raw->getType();
+                if (from->isIntegerTy() && t.slot->isIntegerTy()) {
+                    raw = from->isIntegerTy(1) ? ctx.builder.CreateZExtOrTrunc(raw, t.slot)
+                                               : ctx.builder.CreateSExtOrTrunc(raw, t.slot);
+                } else if (from->isIntegerTy()) {
+                    raw = ctx.builder.CreateSIToFP(raw, t.slot);
+                } else if (from->isFloatingPointTy() && t.slot->isFloatingPointTy()) {
+                    raw = ctx.builder.CreateFPCast(raw, t.slot);
+                } else if (from->isFloatingPointTy()) {
+                    raw = coerceFloatToIntegral(ctx, raw, t.slot, t.typeName);
+                } else {
+                    raw = nullptr;
+                }
+                llvm::APInt bits(1, 0);
+                bool constant = false;
+                if (auto* const c = llvm::dyn_cast_or_null<llvm::ConstantInt>(raw); c != nullptr) {
+                    bits = c->getValue();
+                    constant = true;
+                } else if (auto* const f = llvm::dyn_cast_or_null<llvm::ConstantFP>(raw); f != nullptr) {
+                    bits = f->getValueAPF().bitcastToAPInt();
+                    constant = true;
+                } else {
+                    // stays empty: zero
+                }
+                if (constant) {
+                    const uint64_t n_bytes = dl.getTypeAllocSize(t.slot);
+                    for (uint64_t i = 0; i < n_bytes; i++) {
+                        const uint64_t at = i * 8;
+                        def.push_back(at < bits.getBitWidth()
+                            ? static_cast<char>(bits.lshr(static_cast<unsigned>(at)).getLoBits(8).getZExtValue()) : '\0');
+                    }
+                }
+            }
+        } else {
+            // no declared default
+        }
+        text(def);
+    }
+    return out;
 }
 
 // spec/61 §5.1 (F1): deep-clone a container from srcSlot (holds a handle pointer) into dstSlot,

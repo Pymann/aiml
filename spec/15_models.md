@@ -94,7 +94,7 @@ Use `model` for data, `class` for data + behaviour.
 ## Field Aliases — speaking a foreign format
 
 A field carries an optional **modifier map** in 4th position (the same slot that holds
-`db_indexed`, `unique`, `level`).  The key `alias` gives the field a *second* name, used
+`db_indexed`, `unique`, `level`, `version`: the version of the model the field came with, spec/31 §7).  The key `alias` gives the field a *second* name, used
 wherever the field meets the outside world — today that is `sys.serialize` /
 `sys.deserialize` and the flag names of `sys.arg_dump` (spec/23 F23-63).
 

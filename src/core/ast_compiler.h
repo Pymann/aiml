@@ -33,6 +33,7 @@ public:
     void registerTypeDecl(Node* node);
     void visitFunction(FunctionDecl* func);
     void visitTopLevel(Node* node);
+    std::string kvLayoutTable(const std::string& typeName);   // spec/31 §7: for db.open_kv
 
 private:
     CompilerContext& ctx;

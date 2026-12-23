@@ -262,7 +262,7 @@ Always emits location strings `(<relative_source_path>:<line_number>)` implicitl
 ### 4.5 Database & Storage (`db` & AionDB)
 The core embedded database API.
 - **`[db.open, name: string, options: map] -> Store<T>`**: Opens/Builds an Entity table.
-- **`[db.open_kv, name: string] -> Kv<K:V>`**: Opens persistent KV map with the keyed-container API of §3.4.
+- **`[db.open_kv, name: string] -> Kv<K:V>`**: Opens persistent KV map with the keyed-container API of §3.4. Fields appended to `V` later read as their default in older records (spec/31 §7; keep `<name>.kvlayout` with `<name>.kvwal`).
 - **`[db.open_timeseries, name: string] -> TimeSeries<T>`**: Opens append-only event log.
 - **`[db.open_vec, name: string, {dims: i32}] -> VecStore`**: Initializes vector index. In current codebase there are also variants with an explicit dimensions argument plus options.
 - **`[db.query, st: Store, ops: map] -> list<ptr<T>>`**: O(N)/O(logN) filter evaluator `{where: filter_fn, order_by: "prop", limit: X}` native array mapping.

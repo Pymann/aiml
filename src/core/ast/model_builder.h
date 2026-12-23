@@ -42,6 +42,7 @@ class ModelBuilder : public StateHandler {
     bool curDbIndexedUnique = false;
     bool curDbIndexedSkipEmpty = false;
     int32_t  curLevel = -1;            // spec/65 F65-33: Mitglieds-Level; -1 = absent
+    uint64_t curVersion = 1;           // spec/31 §7: { version: N } of a field
     std::string curAlias;          // spec/15: externer Feldname (Serialisierung)
 public:
     ModelBuilder(Builder* b) : StateHandler(b) { modelNode = std::make_unique<ModelDecl>(); }

@@ -4,6 +4,7 @@
 #include "ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "float_types.h"
 #include "db_runtime.h"
+#include "ser_layout.h"  // records of older versions of the value type (spec/31 §7)
 #include "db_web.h"      // browser backing of a persistent Kv (spec/31 §6.11)
 #include "string_runtime.h"
 #include <cerrno>
@@ -177,6 +178,13 @@ struct AimlKvValueLoc {
 };
 }  // namespace
 
+// A layout under which records of a Kv were written (spec/31 §7).
+struct AimlKvOlderLayout {
+    aiml::layout::Layout layout;
+    bool                 checked = false;
+    bool                 usable  = false;
+};
+
 struct AimlKv {
     std::mutex  mtx;  // per-KV lock for thread-safe access
     int64_t val_size;
@@ -212,6 +220,9 @@ struct AimlKv {
     // difference says "it is moving", the snapshot time says "how old".
     std::string store_name;
     uint64_t    writes = 0;
+    // ── Schema evolution (spec/31 §7) ────────────────────────────────────────
+    aiml::layout::Layout              layout;    // of the value type; no nodes = unknown
+    std::vector<AimlKvOlderLayout>    older;     // the others this store has records of
     // ── Compaction on grow (spec/31 §6.3.1) ─────────────────────────────────
     // true while kv_checkpoint_locked rewrites the WAL: the rewrite appends
     // through the same kv_wal_write_* helpers and must not trigger itself.
@@ -1711,6 +1722,11 @@ static bool kv_wal_init_header(int32_t fd, bool typed, int64_t val_size) {
     return ret_val;
 }
 
+// <name>.kvwal → <name>.kvlayout (spec/31 §7).
+static std::string kv_layout_path(const std::string& wal_path) {
+    return wal_path.substr(0, wal_path.size() - (sizeof(".kvwal") - 1)) + ".kvlayout";
+}
+
 // Validate the header of an existing WAL file. On magic/version mismatch,
 // prints a fatal message and exits — old-format files are unrecoverable.
 // Returns true if the header is well-formed.
@@ -1749,7 +1765,9 @@ static bool kv_wal_check_header(int32_t fd, const std::string& path,
     // A different value type, on the other hand, is an error -- kv_guard_reopen catches it
     // as soon as the same store is opened twice in the same process.
     const bool have_typed = (hdr.flags & KV_WAL_FLAG_TYPED) != 0;
-    if (have_typed != want_typed || hdr.val_size != want_val_size) {
+    // With a stored layout aiml_db_kv_layout says exactly what has changed (spec/31 §7).
+    const bool layout_known = access(kv_layout_path(path).c_str(), F_OK) == 0;
+    if (!layout_known && (have_typed != want_typed || hdr.val_size != want_val_size)) {
         aiml::rt::err_print(
             "[AionDB] WARN: KV file '%s' was created %s with val_size=%lld, now opened %s with "
             "val_size=%lld (spec/31 §6.10).  An appended field changes val_size legitimately; a "
@@ -2536,6 +2554,8 @@ static void kv_checkpoint_locked(AimlKv* kv) {
 #endif
 }  // namespace
 
+namespace { static void kv_layouts_reload(AimlKv* kv); }   // forward decl, spec/31 §7
+
 // Reload: re-read WAL from the beginning so cross-process writes become visible.
 extern "C" void aiml_db_kv_reload(void* kv_ptr) {
     if (kv_ptr == nullptr) { return; }
@@ -2544,6 +2564,7 @@ extern "C" void aiml_db_kv_reload(void* kv_ptr) {
     if (!kv->persistent || kv->wal_path.empty()) { return; }
 #ifdef __EMSCRIPTEN__
     if (kv_web_fill(kv)) { kv->wal_fd = KV_WEB_FD; }   // another tab may have written
+    kv_layouts_reload(kv);
     return;
 #endif
     // Close existing fd and reopen fresh so we see any bytes written by other processes
@@ -2572,6 +2593,280 @@ extern "C" void aiml_db_kv_reload(void* kv_ptr) {
     // high-water mark -- exactly the case reload is meant for (another
     // process has appended, the inode is the same, the dump stays valid).
     kv_wal_replay(kv, kv_idx_try_load(kv));
+    kv_layouts_reload(kv);   // the other process may be a newer version of the program
+}
+
+// ── Schema evolution (spec/31 §7) ───────────────────────────────────────────
+// Next to its records a persistent Kv keeps the layouts of its value type:
+// natively the file <name>.kvlayout ("AIMLKVLY", u32 version, then u32 length + layout
+// each), in the browser an IndexedDB store of its own.  Records with heap fields stay
+// as they were written and are brought into the current form when read; plain struct
+// bytes carry no fingerprint and are rewritten once, at the open.
+namespace {
+static const std::array<char, 8> KV_LAYOUT_MAGIC = {'A', 'I', 'M', 'L', 'K', 'V', 'L', 'Y'};
+static const uint32_t KV_LAYOUT_VERSION = 1;
+
+#ifdef __EMSCRIPTEN__
+static std::string kv_layout_store(const AimlKv* kv) { return kv->store_name + "\nlayout"; }
+#endif
+
+// False: there is something, but it cannot be read — it must not be overwritten.
+static bool kv_layouts_load(const AimlKv* kv, std::vector<aiml::layout::Layout>& out) {
+    out.clear();
+    bool good = true;
+#ifdef __EMSCRIPTEN__
+    uint8_t* const block = aiml_db_web_load(kv_layout_store(kv).c_str());
+    if (block == nullptr) { return false; }
+    uint32_t count = 0;
+    aiml::rt::mem_copy(&count, block, 4);
+    const uint8_t* at = &block[4];
+    for (uint32_t i = 0; i < count && good; i++) {
+        uint32_t key_len = 0;
+        uint32_t val_len = 0;
+        aiml::rt::mem_copy(&key_len, at, 4);
+        aiml::rt::mem_copy(&val_len, &at[4], 4);
+        aiml::layout::Layout one;
+        good = aiml::layout::from_bytes(&at[9U + key_len], val_len, one);
+        if (good) { out.push_back(std::move(one)); }
+        at = &at[9U + key_len + val_len];
+    }
+    aiml::rt::mem_release(block);
+#else
+    const std::string path = kv_layout_path(kv->wal_path);
+    std::FILE* const file = aiml::rt::file_open(path.c_str(), "rb");
+    if (file == nullptr) { return aiml::rt::last_error() == ENOENT; }
+    std::vector<uint8_t> bytes;
+    std::array<uint8_t, 4096> part{};
+    for (size_t n = 0; (n = aiml::rt::file_read(part.data(), 1, part.size(), file)) > 0;) {
+        bytes.insert(bytes.end(), part.begin(), part.begin() + static_cast<std::ptrdiff_t>(n));
+    }
+    good = aiml::rt::file_error(file) == 0;
+    static_cast<void>(aiml::rt::file_close(file));
+    uint32_t version = 0;
+    if (bytes.size() >= 12) { aiml::rt::mem_copy(&version, &bytes[8], 4); }
+    good = good && version == KV_LAYOUT_VERSION
+        && aiml::rt::mem_compare(bytes.data(), KV_LAYOUT_MAGIC.data(), 8) == 0;
+    size_t pos = 12;
+    while (good && pos < bytes.size()) {
+        uint32_t len = 0;
+        if (bytes.size() - pos >= 4) { aiml::rt::mem_copy(&len, &bytes[pos], 4); }
+        pos += 4;
+        aiml::layout::Layout one;
+        good = pos <= bytes.size() && len > 0 && len <= bytes.size() - pos
+            && aiml::layout::from_bytes(&bytes[pos], len, one);
+        if (good) { out.push_back(std::move(one)); }
+        pos += len;
+    }
+#endif
+    if (!good) {
+        aiml::rt::err_print("[AionDB] ERROR: the stored layouts of KV '%s' are unreadable; records of an "
+                            "older version of its value type cannot be read (spec/31 §7).\n", kv->wal_path.c_str());
+    }
+    return good;
+}
+
+static void kv_layouts_save(const AimlKv* kv, const std::vector<aiml::layout::Layout>& all) {
+#ifdef __EMSCRIPTEN__
+    // Joins the transaction of the records rewritten in the same step.
+    const std::string store = kv_layout_store(kv);
+    aiml_db_web_clear(store.c_str());
+    for (size_t i = 0; i < all.size(); i++) {
+        const std::string key   = std::to_string(i);
+        const std::string bytes = aiml::layout::to_bytes(all[i]);
+        aiml_db_web_put(store.c_str(), key.c_str(), static_cast<uint32_t>(key.size()),
+                        bytes.data(), static_cast<uint32_t>(bytes.size()), true);
+    }
+#else
+    std::string out(KV_LAYOUT_MAGIC.data(), KV_LAYOUT_MAGIC.size());
+    out.append(reinterpret_cast<const char*>(&KV_LAYOUT_VERSION), 4);
+    for (const aiml::layout::Layout& one : all) {
+        const std::string bytes = aiml::layout::to_bytes(one);
+        const uint32_t    len   = static_cast<uint32_t>(bytes.size());
+        out.append(reinterpret_cast<const char*>(&len), 4);
+        out += bytes;
+    }
+    const std::string path = kv_layout_path(kv->wal_path);
+    const std::string temp = path + "." + std::to_string(getpid());
+    const int32_t fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_TRUNC, (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH));
+    bool done = fd >= 0;
+    if (done) {
+        done = wal_write_all(fd, out.data(), out.size());
+        done = fsync(fd) == 0 && done;
+        static_cast<void>(close(fd));
+        done = done && aiml::rt::file_rename(temp.c_str(), path.c_str()) == 0;
+        if (!done) { static_cast<void>(unlink(temp.c_str())); }
+    }
+    if (!done) {
+        aiml::rt::err_print("[AionDB] ERROR: cannot write '%s' (errno=%d): once the value type of this KV gets "
+                            "new fields, its records will not be readable (spec/31 §7).\n",
+                            path.c_str(), aiml::rt::last_error());
+    }
+#endif
+}
+
+static void kv_layouts_keep_older(AimlKv* kv, const std::vector<aiml::layout::Layout>& all) {
+    kv->older.clear();
+    for (const aiml::layout::Layout& one : all) {
+        if (!one.raw && one.fp != kv->layout.fp) { kv->older.push_back({one, false, false}); }
+    }
+}
+
+static void kv_layouts_reload(AimlKv* kv) {
+    if (kv->layout.nodes.empty() || kv->ser_nodes == nullptr) { return; }
+    std::vector<aiml::layout::Layout> all;
+    if (kv_layouts_load(kv, all)) { kv_layouts_keep_older(kv, all); }
+}
+
+// aiml_ser_decode for a record of this Kv, whatever version of the type wrote it.
+static int32_t kv_decode(AimlKv* kv, const char* blob, void* out) {
+    const uint32_t fp = kv->layout.nodes.empty() ? 0U : aiml::layout::blob_fingerprint(blob);
+    if (fp != 0U && fp != kv->layout.fp) {
+        for (AimlKvOlderLayout& old : kv->older) {
+            if (old.layout.fp != fp) { continue; }
+            if (!old.checked) {
+                std::string why;
+                old.checked = true;
+                old.usable  = aiml::layout::compatible(old.layout, kv->layout, why);
+                if (!old.usable) {
+                    aiml::rt::err_print(
+                        "[AionDB] ERROR: KV '%s' holds records of an older version of its value type that "
+                        "cannot be read: %s.  Only fields appended at the end are filled in; anything else "
+                        "needs a new type and an explicit migration (spec/31 §7).  The records are kept.\n",
+                        kv->wal_path.c_str(), why.c_str());
+                }
+            }
+            if (!old.usable) { return -2; }
+            std::string now;
+            if (!aiml::layout::upgrade_blob(blob, old.layout, kv->layout, now)) { return -1; }
+            return aiml_ser_decode(now.data(), out, kv->ser_nodes, kv->ser_n);
+        }
+    }
+    return aiml_ser_decode(blob, out, kv->ser_nodes, kv->ser_n);
+}
+
+static void kv_rewrite_record(AimlKv* kv, const std::string& key, const void* val, uint32_t len) {
+    kv_wal_write_set(kv, key.c_str(), val, len);
+    kv->index[key] = AimlKvValueLoc{kv->wal_used - len, len};
+}
+
+// All live records, copied: rewriting changes the index and can move the mapping.
+static std::vector<std::pair<std::string, std::string>> kv_copy_records(AimlKv* kv) {
+    std::vector<std::pair<std::string, std::string>> out;
+    kv_for_each_live(kv, [&](const std::string& key, const AimlKvValueLoc& loc) {
+        out.emplace_back(key, std::string(&static_cast<const char*>(kv->wal_mmap)[loc.offset], loc.length));
+    });
+    return out;
+}
+
+// The value type got its first heap field: plain struct bytes become blobs of their own layout.
+static void kv_raw_to_blobs(AimlKv* kv, std::vector<aiml::layout::Layout>& all) {
+    SerGuardOn _sg_;
+    for (const auto& [key, bytes] : kv_copy_records(kv)) {
+        if (bytes.size() >= 12 && aiml::layout::blob_fingerprint(bytes.data()) != 0U) { continue; }
+        for (const aiml::layout::Layout& from : all) {
+            std::string plain;
+            if (!from.raw || static_cast<size_t>(from.size()) != bytes.size()
+                || !aiml::layout::upgrade_raw(reinterpret_cast<const uint8_t*>(bytes.data()), from, from, plain)) { continue; }
+            char* const blob = aiml_ser_encode(plain.data(), from.nodes.data(), static_cast<int32_t>(from.nodes.size()));
+            uint32_t len = 0;
+            aiml::rt::mem_copy(&len, blob, 4);
+            kv_rewrite_record(kv, key, blob, len + 4U);
+            aiml::rt::mem_release(blob);
+            break;
+        }
+    }
+    for (aiml::layout::Layout& one : all) { one.raw = false; }
+}
+
+// Plain struct bytes: brings every record into the current layout.  Can be repeated after an
+// interruption, a record that is done is recognised by its length.  False: some were left alone.
+static bool kv_raw_upgrade(AimlKv* kv, const std::vector<aiml::layout::Layout>& all) {
+    const aiml::layout::Layout& now = kv->layout;
+    const size_t want = static_cast<size_t>(now.size());
+    bool mixed = false;   // records of the current layout may be among them already
+    for (const aiml::layout::Layout& one : all) { mixed = mixed || (one.raw && one.fp == now.fp); }
+    size_t left = 0;
+    std::string why;
+    for (const auto& [key, bytes] : kv_copy_records(kv)) {
+        const uint8_t* const data = reinterpret_cast<const uint8_t*>(bytes.data());
+        std::string fresh;
+        bool known = false;
+        for (const aiml::layout::Layout& from : all) {
+            if (known || from.fp == now.fp || static_cast<size_t>(from.size()) != bytes.size()) { continue; }
+            if (bytes.size() == want && mixed) { continue; }
+            known = from.raw && aiml::layout::compatible(from, now, why)
+                 && aiml::layout::upgrade_raw(data, from, now, fresh);
+        }
+        if (!known && why.empty()) {
+            if (bytes.size() == want) { continue; }
+            known = all.empty() && bytes.size() < want && aiml::layout::extend_raw(data, bytes.size(), now, fresh);
+        }
+        if (known) { kv_rewrite_record(kv, key, fresh.data(), static_cast<uint32_t>(fresh.size())); }
+        else       { left++; }
+    }
+    if (left > 0) {
+        aiml::rt::err_print(
+            "[AionDB] ERROR: KV '%s' holds %zu records of another version of its value type that do not fit "
+            "the current one%s%s.  Only fields appended at the end are filled in; anything else needs a new "
+            "type and an explicit migration (spec/31 §7).\n",
+            kv->wal_path.c_str(), left, why.empty() ? "" : ": ", why.c_str());
+    }
+    return left == 0;
+}
+}  // namespace
+
+extern "C" void aiml_db_kv_layout(void* kv_ptr, const AimlTypeNode* nodes, int32_t n_nodes,
+                                  const uint8_t* table, int32_t table_len) {
+    if (kv_ptr == nullptr) { return; }
+    AimlKv* const kv = static_cast<AimlKv*>(kv_ptr);
+    std::lock_guard<std::mutex> lock(kv->mtx);
+    if (!kv->persistent || kv->wal_fd < 0 || kv->wal_mmap == nullptr || !kv->layout.nodes.empty()) { return; }
+    aiml::layout::Layout now;
+    if (!aiml::layout::from_compiler(nodes, n_nodes, table, table_len, now)) {
+        aiml::rt::err_print("[AionDB] ERROR: KV '%s': the compiler's layout table is damaged\n", kv->wal_path.c_str());
+        return;
+    }
+    now.raw = kv->ser_nodes == nullptr;
+    kv->layout = now;
+    std::vector<aiml::layout::Layout> all;
+    if (!kv_layouts_load(kv, all)) { return; }
+
+    bool have    = false;   // the current layout is stored already
+    bool changed = false;
+    bool had_raw = false;
+    for (aiml::layout::Layout& one : all) {
+        had_raw = had_raw || one.raw;
+        if (one.fp != now.fp || one.raw != now.raw) { continue; }
+        have = true;
+        const std::string what = aiml::layout::renamed(one, now);
+        if (what.empty()) { continue; }
+        aiml::rt::err_print("[AionDB] WARN: KV '%s': %s.  The records do not name their fields, old values now "
+                            "count as the new field (spec/31 §7).\n", kv->wal_path.c_str(), what.c_str());
+        one     = now;
+        changed = true;
+    }
+    if (now.raw) {
+        if (have && all.size() == 1) {
+            if (changed) { kv_layouts_save(kv, all); }
+            return;
+        }
+        if (kv_raw_upgrade(kv, all)) { all.clear(); have = false; }
+    } else if (had_raw) {
+        kv_raw_to_blobs(kv, all);
+        changed = true;
+    } else {
+        // blobs only: read as they are
+    }
+#ifndef __EMSCRIPTEN__
+    if (!all.empty() || now.raw) {   // the open compares the header with the declared type
+        AimlKvWalHeader* const hdr = static_cast<AimlKvWalHeader*>(kv->wal_mmap);
+        hdr->val_size = kv->val_size;
+        if (!now.raw) { hdr->flags |= KV_WAL_FLAG_TYPED; }
+    }
+#endif
+    if (!have) { all.push_back(now); }
+    if (!have || changed) { kv_layouts_save(kv, all); }
+    if (!now.raw) { kv_layouts_keep_older(kv, all); }
 }
 
 extern "C" void* aiml_db_kv_open_typed(const char* name, int64_t val_size,
@@ -2760,7 +3055,7 @@ extern "C" void* aiml_db_kv_get(void* kv_ptr, const char* key) {
                 return dc->second.data();
             }
             std::vector<uint8_t> decoded(static_cast<size_t>(kv->val_size), 0);
-            if (aiml_ser_decode(val_ptr, decoded.data(), kv->ser_nodes, kv->ser_n) != 0) {
+            if (kv_decode(kv, val_ptr, decoded.data()) != 0) {
                 // Corrupt/schema-mismatched blob: free any partial heap and cache a
                 // CLEAN zeroed value instead of publishing a half-decoded one (P0.3).
                 // (Zeroed slot rather than nullptr → ptr<T> view callers don't null-deref.)
@@ -2837,7 +3132,7 @@ extern "C" void* aiml_db_kv_get_copy(void* kv_ptr, const char* key) {
             // (if any from a prior get/get_copy) are freed first.
             kv_decoded_evict(kv, key);
             std::vector<uint8_t> decoded(static_cast<size_t>(kv->val_size), 0);
-            if (aiml_ser_decode(val_ptr, decoded.data(), kv->ser_nodes, kv->ser_n) != 0) {
+            if (kv_decode(kv, val_ptr, decoded.data()) != 0) {
                 // Corrupt blob: free partial heap, publish a CLEAN zeroed slot (P0.3).
                 aiml_ser_free_decoded(decoded.data(), kv->ser_nodes, kv->ser_n);
                 decoded.assign(static_cast<size_t>(kv->val_size), 0);
@@ -2911,7 +3206,7 @@ extern "C" int32_t aiml_db_kv_get_copy_at(void* kv_ptr, const char* key, void* d
         // refill, then decode a fresh independent deep-copy into it.  No cache touch.
         aiml_ser_free_decoded(dst, kv->ser_nodes, kv->ser_n);
         aiml::rt::mem_fill(dst, 0, static_cast<size_t>(kv->val_size));
-        const int32_t rc = aiml_ser_decode(val_ptr, dst, kv->ser_nodes, kv->ser_n);
+        const int32_t rc = kv_decode(kv, val_ptr, dst);
         if (rc != 0) {
             // Invalid blob (schema mismatch = -2, structural error = -1).  decode()
             // may have partially populated dst before failing → deep-free the partial
@@ -4551,8 +4846,7 @@ extern "C" void aiml_db_index_backfill(void* kv_ptr, void* idx_ptr,
                     return;   // next entry (lambda, no continue)
                 }
                 std::vector<uint8_t> decoded(static_cast<size_t>(kv->val_size), 0);
-                if (aiml_ser_decode(reinterpret_cast<const char*>(val_ptr), decoded.data(),
-                                    kv->ser_nodes, kv->ser_n) != 0) {
+                if (kv_decode(kv, reinterpret_cast<const char*>(val_ptr), decoded.data()) != 0) {
                     // Corrupt record: free partial heap and SKIP indexing it — do
                     // not feed garbage field pointers to extract_and_add (P0.3).
                     // Partial index (bad rows omitted) rather than a hard abort.

@@ -1,5 +1,6 @@
 #include <array>
 #include "builtin_registry.h"
+#include "ast_compiler.h"      // kvLayoutTable (spec/31 §7)
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "ast_nodes.h"
 #include "buffer_impl.h"
@@ -6757,6 +6758,23 @@ void registerBuiltins(CompilerContext& ctx) {
             } else {
                 llvm::Function* f = ctx.getFunction("aiml_db_kv_open", i8p, {i8p, i64});
                 kvHandle = ctx.builder.CreateCall(f, {nameVal, ctx.builder.getInt64(valSize)});
+            }
+
+            // spec/31 §7: a persistent Kv keeps the layout of its value type, so records of an
+            // older version of the type stay readable.  Before the index backfill below reads.
+            if (ctx.dbOpenPersist && ctx.classes.count(vName) != 0 && ctx.classes[vName].serNodesVar != nullptr) {
+                const std::string table = AIML::AST::Compiler(ctx).kvLayoutTable(vName);
+                if (!table.empty()) {
+                    auto& ci = ctx.classes[vName];
+                    llvm::Constant* const bytes = llvm::ConstantDataArray::getString(ctx.context, table, false);
+                    auto* const gv = new llvm::GlobalVariable(ctx.module(), bytes->getType(), true,
+                        llvm::GlobalValue::PrivateLinkage, bytes, "kv_layout");
+                    llvm::Function* const f = ctx.getFunction("aiml_db_kv_layout", ctx.builder.getVoidTy(),
+                        {i8p, i8p, i32, i8p, i32});
+                    static_cast<void>(ctx.builder.CreateCall(f, {kvHandle, ci.serNodesVar,
+                        ctx.builder.getInt32(static_cast<uint32_t>(ci.serNodesCount)), gv,
+                        ctx.builder.getInt32(static_cast<uint32_t>(table.size()))}));
+                }
             }
 
             // Secondary indexes: for each db_indexed field on the value type,

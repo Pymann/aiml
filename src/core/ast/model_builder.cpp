@@ -85,6 +85,10 @@ bool ModelBuilder::OnScalar(const std::string& value, const std::string& tag) {
             }
         } else if (modifierKey == "skip_empty") {
             curDbIndexedSkipEmpty = (value == "true");
+        } else if (modifierKey == "version") {   // spec/31 §7: version the field came with
+            try { curVersion = std::stoull(value); } catch (...) {
+                LOG_ERROR(builder->fmtLoc() + "field '" + currentField + "': version '" + value + "' is not a number");
+            }
         } else {
             // No other case.
         }
@@ -219,6 +223,7 @@ bool ModelBuilder::OnSequenceEnd() {
             m.db_indexed_unique     = curDbIndexedUnique;
             m.db_indexed_skip_empty = curDbIndexedSkipEmpty;
             m.level                 = curLevel;
+            m.version               = curVersion;
             m.alias                 = curAlias;
             modelNode->fields.push_back(std::move(m));
             currentField = ""; currentType = "";
@@ -227,6 +232,7 @@ bool ModelBuilder::OnSequenceEnd() {
             curDbIndexed = false; curDbIndexedMode.clear();
             curDbIndexedUnique = false; curDbIndexedSkipEmpty = false;
             curLevel = -1;   // spec/65: do not inherit to the next field
+            curVersion = 1;
             curAlias.clear();  // spec/15: an alias applies to exactly one field
             return true;
         } else {
