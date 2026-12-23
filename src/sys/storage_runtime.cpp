@@ -264,15 +264,29 @@ static void load_locked_unsafe() {
         g_loaded = true;
         FILE* const f = aiml::rt::file_open(storage_file_path().c_str(), "r");
         if (f != nullptr) {
-            std::array<char, 8192> line{};
-            while (aiml::rt::file_get_text(line.data(), sizeof(line), f) != nullptr) {
-                char* const tab = aiml::rt::str_find_char(line.data(), '\t');
-                if (tab != nullptr) {                       // a line without a tab is no entry
-                    *tab = '\0';
-                    char* const val = &tab[1];
-                    const size_t vlen = aiml::rt::str_length(val);
-                    if (vlen > 0 && val[vlen-1] == '\n') { val[vlen-1] = '\0'; }
-                    g_storage_map()[line.data()] = val;
+            // Values have any length (save games): one line can take many reads.
+            // A line without a tab continues the value before it, which had a newline.
+            std::array<char, 8192> part{};
+            std::string line;
+            std::string* last = nullptr;
+            bool more = true;
+            while (more) {
+                more = aiml::rt::file_get_text(part.data(), sizeof(part), f) != nullptr;
+                if (more) { line += part.data(); }
+                const bool complete = !line.empty() && line.back() == '\n';
+                if (complete || (!more && !line.empty())) {
+                    if (complete) { line.pop_back(); }
+                    const size_t tab = line.find('\t');
+                    if (tab != std::string::npos) {
+                        last = &g_storage_map()[line.substr(0, tab)];
+                        *last = line.substr(tab + 1);
+                    } else if (last != nullptr) {
+                        *last += '\n';
+                        *last += line;
+                    } else {
+                        // A continuation of nothing is no entry.
+                    }
+                    line.clear();
                 }
             }
             static_cast<void>(aiml::rt::file_close(f));

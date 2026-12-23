@@ -1118,7 +1118,8 @@ start of the next checkpoint.
 #### 6.3.1 Compaction on grow (automatic)
 
 The WAL is append-only: every `set` of an existing key and every `delete`
-leaves dead bytes behind.  A process that keeps overwriting a few keys — a game
+leaves dead bytes behind.  (A `set` with exactly the stored value writes nothing,
+for typed and for string values: no log entry, no new record in the browser.)  A process that keeps overwriting a few keys — a game
 server saving its match states on every move — grows its WAL, and with it the
 **resident set** (the WAL is mmap'd), without bound until somebody calls
 `db.checkpoint`.  Measured in 9rooms (2026-12-09): 16 matches, ~13 MB per minute,

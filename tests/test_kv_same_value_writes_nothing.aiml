@@ -1,0 +1,80 @@
+# SPEC: 31_db_integration §6.3
+# A `set` with exactly the stored value writes nothing: the WAL does not grow and
+# the browser gets no new record.  A game that saves all its zones after each
+# change pays only for the zone that changed (the_unknown, 2026-12-23).
+#
+# The typed store is found by its name: until 2026-12-23 `db.open_name` was empty for one.
+#
+# Expected exit code: 0
+
+- model:
+    name: SameValueState
+    fields:
+      - [name, string]
+      - [turn, i32]
+      - [log, list<string>]
+
+- def:
+    name: wal_of
+    args: [[wanted, string]]
+    return: i64
+    body:
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, { call: [db.open_count] }] }
+          body:
+            - decl: [name, string, { call: [db.open_name, idx] }]
+            - if: [{ eq: [name, wanted] }, true]
+              then: [{ return: { call: [db.open_wal_used, idx] } }]
+            - set: [idx, { +: [idx, 1] }]
+      - return: -1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - call: [io.remove_all, "/tmp/aiml_same_value_test/"]
+      - call: [io.mkdir_all, "/tmp/aiml_same_value_test/"]
+      - decl: [typed, Kv<string:SameValueState>, { call: [db.open_kv, "same_typed", {persist: true, path: "/tmp/aiml_same_value_test/"}] }]
+      - decl: [texts, Kv<string:string>, { call: [db.open_kv, "same_texts", {persist: true, path: "/tmp/aiml_same_value_test/"}] }]
+      - decl: [state, SameValueState]
+      - set: [state.name, "Orla"]
+      - set: [state.turn, 1]
+      - call: [state.log.push, "born"]
+      - call: [typed.set, "one", state]
+      - call: [texts.set, "one", "text"]
+      - decl: [typed_before, i64, { call: [wal_of, "/tmp/aiml_same_value_test/same_typed"] }]
+      - decl: [texts_before, i64, { call: [wal_of, "/tmp/aiml_same_value_test/same_texts"] }]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 100] }
+          body:
+            - call: [typed.set, "one", state]
+            - call: [texts.set, "one", "text"]
+            - set: [idx, { +: [idx, 1] }]
+      - decl: [typed_same, i64, { call: [wal_of, "/tmp/aiml_same_value_test/same_typed"] }]
+      - decl: [texts_same, i64, { call: [wal_of, "/tmp/aiml_same_value_test/same_texts"] }]
+      - if: [{ or: [{ lt: [typed_before, 1] }, { neq: [typed_same, typed_before] }, { neq: [texts_same, texts_before] }] }, true]
+        then:
+          - print: ["FAIL same value: typed ${typed_before} -> ${typed_same}, texts ${texts_before} -> ${texts_same}"]
+          - return: 1
+
+      # a changed value of the same length is written, and so is one after a delete
+      - set: [state.turn, 2]
+      - call: [typed.set, "one", state]
+      - call: [texts.set, "one", "tent"]
+      - call: [typed.set, "two", state]
+      - call: [typed.delete, "two"]
+      - call: [typed.set, "two", state]
+      - call: [db.reload_kv, typed]
+      - call: [db.reload_kv, texts]
+      - decl: [one, SameValueState, { call: [typed.get_copy, "one"] }]
+      - decl: [two, SameValueState, { call: [typed.get_copy, "two"] }]
+      - decl: [text, string, { call: [texts.get, "one"] }]
+      - if: [{ or: [{ neq: [one.turn, 2] }, { neq: [two.turn, 2] }, { neq: [two.log.len, 1] }, { neq: [text, "tent"] }] }, true]
+        then:
+          - print: ["FAIL changed value: ${one.turn} ${two.turn} ${two.log.len} '${text}'"]
+          - return: 1
+      - call: [io.remove_all, "/tmp/aiml_same_value_test/"]
+      - print: ["PASS"]
+      - return: 0

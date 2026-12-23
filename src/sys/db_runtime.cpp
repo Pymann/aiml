@@ -2928,6 +2928,7 @@ static void* kv_open_typed_persist_impl(const char* name, int64_t val_size,
         // high-water mark is replayed -- otherwise everything.
         kv_wal_replay(kv, kv_idx_try_load(kv));
     }
+    kv->store_name = registry_key;
     persistent_kvs_by_name()[registry_key] = kv;
     persistent_kvs().push_back(kv);
     return kv;
@@ -2991,9 +2992,15 @@ extern "C" void aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, i
         aiml::rt::mem_copy(&data_len, blob, 4);
         const uint32_t total_blob = static_cast<uint32_t>((4 + data_len));
         if (kv->persistent && kv->wal_fd >= 0) {
-            kv_wal_write_set(kv, key, blob, total_blob);
-            const uint64_t value_offset = kv->wal_used - total_blob;
-            kv->index[key] = AimlKvValueLoc{value_offset, total_blob};
+            // The same record again costs nothing: no log entry, no write in the browser.
+            AimlKvValueLoc loc{};
+            const bool same = kv_lookup(kv, key, &loc) && loc.length == total_blob
+                && aiml::rt::mem_compare(&static_cast<const char*>(kv->wal_mmap)[loc.offset], blob, total_blob) == 0;
+            if (!same) {
+                kv_wal_write_set(kv, key, blob, total_blob);
+                const uint64_t value_offset = kv->wal_used - total_blob;
+                kv->index[key] = AimlKvValueLoc{value_offset, total_blob};
+            }
         } else {
             // Non-persistent typed: blob in kv->map (legacy path)
             std::vector<uint8_t> buf(total_blob);
@@ -3007,9 +3014,14 @@ extern "C" void aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, i
         if (kv->persistent && kv->wal_fd >= 0) {
             // String mode, persistent: the WAL holds strlen+1 bytes incl. \0,
             // so that kv_get returns a direct mmap pointer as a C string.
-            kv_wal_write_set(kv, key, str, slen_with_nul);
-            const uint64_t value_offset = kv->wal_used - slen_with_nul;
-            kv->index[key] = AimlKvValueLoc{value_offset, slen_with_nul};
+            AimlKvValueLoc loc{};
+            const bool same = kv_lookup(kv, key, &loc) && loc.length == slen_with_nul
+                && aiml::rt::mem_compare(&static_cast<const char*>(kv->wal_mmap)[loc.offset], str, slen_with_nul) == 0;
+            if (!same) {
+                kv_wal_write_set(kv, key, str, slen_with_nul);
+                const uint64_t value_offset = kv->wal_used - slen_with_nul;
+                kv->index[key] = AimlKvValueLoc{value_offset, slen_with_nul};
+            }
         } else {
             // Non-persistent string: kv->map mit strdup'd char* (legacy)
             auto old_it = kv->map.find(key);
