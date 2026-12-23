@@ -4612,17 +4612,31 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             IRValue* const targetGep = resolvePropertyWritePtr(&tmpBaseSym, propName, finalTypeName);
             if (targetGep != nullptr) {
                 // Interface-typed member from a fresh box: `set: [obj.iface, {new: Concrete}]`
+                // or from a box held by a variable: `set: [obj.iface, concrete]` (its drop is
+                // already consumed above, the member owns it from here)
                 // (spec/58 §12.2, and any interface).  The slot is a fat pointer
                 // {obj, vtable}; storing the bare object pointer made the first call
                 // through it jump to address 0.  Upcast exactly as the decl site does.
                 if ((finalTypeName.rfind("ptr<", 0) == 0 || finalTypeName.rfind("ref<", 0) == 0) &&
                     finalTypeName.back() == '>') {
                     std::string ifq = finalTypeName.substr(4, finalTypeName.size() - 5);
-                    auto* const ne = dynamic_cast<NewExpr*>(setStmt->value.get());
+                    std::string concrete;
+                    if (auto* const ne = dynamic_cast<NewExpr*>(setStmt->value.get()); ne != nullptr) {
+                        concrete = ne->typeName;
+                    } else if (auto* const ve = dynamic_cast<VariableExpr*>(setStmt->value.get());
+                               ve != nullptr && ve->name.find('.') == std::string::npos) {
+                        const Symbol* const source = resolveVariable(ve->name);
+                        if (source != nullptr && source->typeName.size() > 5 && source->typeName.back() == '>' &&
+                            (source->typeName.rfind("ptr<", 0) == 0 || source->typeName.rfind("ref<", 0) == 0)) {
+                            concrete = source->typeName.substr(4, source->typeName.size() - 5);
+                        }
+                    } else {
+                        // No other case.
+                    }
                     llvm::Value* const raw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
-                    if (ne != nullptr && raw != nullptr && raw->getType()->isPointerTy() &&
+                    if (!concrete.empty() && raw != nullptr && raw->getType()->isPointerTy() &&
                         (ctx.interfaces.count(ifq) != 0 || ctx.interfaces.count(ctx.qualify(ifq)) != 0)) {
-                        std::string cls = ctx.classes.count(ne->typeName) != 0 ? ne->typeName : ctx.qualify(ne->typeName);
+                        std::string cls = ctx.classes.count(concrete) != 0 ? concrete : ctx.qualify(concrete);
                         llvm::Type* const fty = ctx.getLLVMType(finalTypeName);
                         if (ctx.classes.count(cls) != 0 && fty != nullptr && fty->isStructTy()) {
                             llvm::Value* const fat = buildInterfaceUpcast(raw, "ptr<" + cls + ">", llvm::cast<llvm::StructType>(fty));
