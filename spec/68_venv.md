@@ -24,6 +24,7 @@ out again (`ufo layer apply`), so a venv is built once and then only moved aroun
   lib/aiml/aiml.services/        the services of the installed tools, a file each (§16)
   env                            the environment, for `. <venv>/env`
   kontor.env                     the kontor this venv belongs to, and its token (§3.1; by hand)
+  .lock/                         who uses the venv and who changes it (§17; made on first use)
   __aiml_cache/                  the venv's object cache (F68-2; made on first use)
   __exodus_cache/                the venv's build cache: apt and git packages (F68-2)
 ```
@@ -1455,3 +1456,31 @@ project another.  Now it **declares** them, and the venv it is installed in sets
 
 Tests: `tests/package/run.sh` — the units `show` prints, `install` and `remove` into a directory of
 their own with stand-ins for `sudo` and `systemctl`, and every refusal.
+
+## 17. A venv that is being changed cannot be used (decided 2026-12-27)
+
+Several projects, tests and people share one venv.  A compile that starts while `update` replaces
+the compiler, the runtime and the libraries one after the other gets some of each.
+
+- **F68-200** **Who uses it.**  An aiml that lies in a venv holds a shared lock on it from its start
+  to its end; so does an aiml from elsewhere on the venv `$AIML_VENV` names.  While somebody changes
+  the venv, it says so, with the command and the process, waits, and goes on when the change is done
+  — as the new `bin/aiml`, started again with the same arguments.  The locks are `flock(2)` on two
+  files, `<venv>/.lock/change` and `<venv>/.lock/use`: the kernel drops them with the process, so a
+  change that is killed or crashes never leaves the venv locked.  `.lock/` is not part of a layer
+  (§11), and no tool may place files there (F68-54a).  A venv whose `.lock/` can be neither read nor
+  made (somebody else's, read-only) is used without a lock.
+- **F68-201** **Who changes it.**  `create` on a venv that is there, `install`, `remove`, `update`,
+  `asset install` and `asset remove` have the venv to themselves while they place or remove files —
+  not while they download, check or build.  They first let nobody new in, then wait for those who
+  use the venv, and name them.
+- **F68-202** **Nobody waits for himself.**  What the change starts passes, and so does an aiml
+  started by one that already uses the venv: the change waits for that one, which has to be able to
+  end.  An aiml program that runs `aiml venv install` is not waited for by it.
+- **F68-203** **Not for ever.**  After 15 minutes (`$AIML_VENV_WAIT`, in seconds; 0: at once) a
+  change gives up with exit 1, names who uses the venv, and has changed nothing.
+
+The tools in `bin/` other than aiml take no lock: a running one keeps the files it has opened
+(F68-12), and a service must not stop starting because of an update.
+
+Tests: `tests/venv/run.sh` §17.
