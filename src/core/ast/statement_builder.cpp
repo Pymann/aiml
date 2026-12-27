@@ -542,6 +542,8 @@ std::unique_ptr<Node> StatementBuilder::finish() {
             {"continue", "aiml has no `continue`; restructure the loop body with `if:`"},
             {"break",    "aiml has no `break`; use the loop condition (spec/06)"},
             {"for",      "aiml has `while:` (spec/06)"},
+            {"foreach",  "aiml has `while:` over an index, or an `iterator<T>` (spec/06)"},
+            {"for_each", "aiml has `while:` over an index, or an `iterator<T>` (spec/06)"},
             {"else",     "`else:` belongs INSIDE `if:`, next to `then:` (spec/05)"},
             {"log",      "use `call: [log.info, ...]` (spec/46)"},
             {"assert",   "use `if:` with a `throw:` or `call: [sys.exit, N]`"},

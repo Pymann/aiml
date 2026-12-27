@@ -1883,18 +1883,22 @@ IRValue* Compiler::visitObjectMethodCall(const std::string& baseName, const std:
                             : subMethod == "remove" ? "delete(k)" : "the property .len"));
                         return ctx.ir_gen->getInt32(0);
                     }
+                    // Header names match in any case (RFC 9110 §5.1), parameters and cookies do not.
+                    const bool anyCase = fieldName == "headers";
+                    const char* const putFn = anyCase ? "aiml_http_header_put" : "aiml_http_map_put";
+                    const char* const getFn = anyCase ? "aiml_http_header_get" : "aiml_http_map_get";
                     if (subMethod == "set" && argRaw.size() >= 2) {
-                        llvm::Function* fn = ctx.module().getFunction("aiml_http_map_put");
+                        llvm::Function* fn = ctx.module().getFunction(putFn);
                         if (fn == nullptr) { fn = llvm::Function::Create(
                             llvm::FunctionType::get(ctx.builder.getVoidTy(), {i8p, i8p, i8p}, false),
-                            llvm::Function::ExternalLinkage, "aiml_http_map_put", ctx.module()); }
+                            llvm::Function::ExternalLinkage, putFn, ctx.module()); }
                         static_cast<void>(ctx.builder.CreateCall(fn, {fieldVal, argRaw[0], argRaw[1]}));
                         return nullptr;
                     } else if (subMethod == "get" && argRaw.size() >= 1) {
-                        llvm::Function* fn = ctx.module().getFunction("aiml_http_map_get");
+                        llvm::Function* fn = ctx.module().getFunction(getFn);
                         if (fn == nullptr) { fn = llvm::Function::Create(
                             llvm::FunctionType::get(i8p, {i8p, i8p}, false),
-                            llvm::Function::ExternalLinkage, "aiml_http_map_get", ctx.module()); }
+                            llvm::Function::ExternalLinkage, getFn, ctx.module()); }
                         llvm::Value* got = ctx.builder.CreateCall(fn, {fieldVal, argRaw[0]});
                         // memV3: the map stores libc strings; the caller binds the result to a
                         // managed string → hand out a managed copy (null stays null).
@@ -5008,6 +5012,15 @@ IRValue* Compiler::visitSysNamespaceCall(const std::string& baseName, const std:
     if (nsIt != ctx.namespaces.end()) {
         auto funcIt = nsIt->second.builtinFuncs.find(methodName);
         if (funcIt != nsIt->second.builtinFuncs.end()) {
+            // spec/23: a function without parameters used to drop its arguments
+            // without a word — `sys.env("HOME")` compiled and handed out the map.
+            if (!argVals.empty() && nsIt->second.noArgFuncs.count(methodName) != 0) {
+                const std::string name = baseName + "." + methodName;
+                LOG_ERROR(ctx.fmtLoc(ctx.currentCall != nullptr ? ctx.currentCall->sourceNode : YAML::Node()) + "'" + name
+                          + "' takes no arguments, got " + std::to_string(argVals.size()) + "."
+                          + (name == "sys.env" ? std::string("  ") + kSysEnvHint : std::string()));
+                return ctx.ir_gen->getInt32(0);
+            }
             IRValue* const result = funcIt->second(ctx, argVals);
             // Void handlers return nullptr — promote to i32(0) so the caller
             // knows the method was found and handled (nullptr = "not found").

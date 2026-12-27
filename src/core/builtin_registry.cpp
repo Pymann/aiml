@@ -3588,45 +3588,25 @@ void registerBuiltins(CompilerContext& ctx) {
 
     // -----------------------------------------------------------------------
     // lock builtin class: opaque i8* pointing to heap-allocated pthread_mutex_t
-    // sizeof(pthread_mutex_t) == 40 on Linux x86_64
     // -----------------------------------------------------------------------
     CompilerContext::ClassInfo lockInfo;
     lockInfo.name      = "lock";
     lockInfo.isBuiltin = true;
 
-    lockInfo.builtinMethods["init"] = [](CompilerContext& ctx, llvm::Value* baseAlloca,
-        AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Function* mallocFn = ctx.getFunction("malloc", i8p, {ctx.getSizeType()});
-        llvm::Value* mutexMem = ctx.builder.CreateCall(mallocFn,
-            {ctx.getSizeConst(40)}, "mutex_mem");
-        static_cast<void>(ctx.builder.CreateStore(mutexMem, baseAlloca));
-        llvm::Function* initFn = ctx.getFunction("pthread_mutex_init",
-            ctx.builder.getInt32Ty(), {i8p, i8p});
-        static_cast<void>(ctx.builder.CreateCall(initFn, {mutexMem,
-            llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))}));
-        return ctx.ir_gen->getInt32(0);
+    // The slot starts as null and gets its mutex from `init` or, without one,
+    // from the first `acquire` (spec/26 §3, src/sys/lock_runtime.cpp).
+    auto lockCall = [](const char* fnName) {
+        return [fnName](CompilerContext& ctx, llvm::Value* baseAlloca,
+            AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
+            llvm::Type* const ptr = llvm::PointerType::get(ctx.context, 0);
+            llvm::Function* const f = ctx.getFunction(fnName, ctx.builder.getVoidTy(), {ptr});
+            static_cast<void>(ctx.builder.CreateCall(f, {baseAlloca}));
+            return ctx.ir_gen->getInt32(0);
+        };
     };
-
-    lockInfo.builtinMethods["acquire"] = [](CompilerContext& ctx, llvm::Value* baseAlloca,
-        AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Value* mutexPtr = ctx.builder.CreateLoad(i8p, baseAlloca, "mutex_ptr");
-        llvm::Function* f = ctx.getFunction("pthread_mutex_lock",
-            ctx.builder.getInt32Ty(), {i8p});
-        static_cast<void>(ctx.builder.CreateCall(f, {mutexPtr}));
-        return ctx.ir_gen->getInt32(0);
-    };
-
-    lockInfo.builtinMethods["release"] = [](CompilerContext& ctx, llvm::Value* baseAlloca,
-        AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Value* mutexPtr = ctx.builder.CreateLoad(i8p, baseAlloca, "mutex_ptr");
-        llvm::Function* f = ctx.getFunction("pthread_mutex_unlock",
-            ctx.builder.getInt32Ty(), {i8p});
-        static_cast<void>(ctx.builder.CreateCall(f, {mutexPtr}));
-        return ctx.ir_gen->getInt32(0);
-    };
+    lockInfo.builtinMethods["init"]    = lockCall("aiml_lock_init");
+    lockInfo.builtinMethods["acquire"] = lockCall("aiml_lock_acquire");
+    lockInfo.builtinMethods["release"] = lockCall("aiml_lock_release");
 
     ctx.classes["lock"] = std::move(lockInfo);
 
@@ -16234,4 +16214,21 @@ void registerBuiltins(CompilerContext& ctx) {
                 static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[6]))}));
         };
     } // end tensor namespace
+
+    // Functions without parameters.  Their handlers ignore the argument list, so
+    // without this table `sys.env("HOME")` compiled and meant something else.
+    const std::map<std::string, std::vector<std::string>> noArgs = {
+        {"sys",     {"null_ptr", "mem_usage", "mem_diff", "core_count", "logical_thread_count",
+                     "quota_thread_count", "env", "caught_signal", "exe_path", "json_error", "arg_count"}},
+        {"time",    {"now", "mono_ms"}},
+        {"path",    {"home", "temp_dir", "cwd", "current_exe"}},
+        {"storage", {"is_secure"}},
+        {"tls",     {"socket"}},
+        {"regex",   {"error"}},
+        {"http",    {"last_error", "fs_options"}},
+        {"tensor",  {"arena_free", "begin_graph", "thread_cleanup", "no_grad_begin", "no_grad_end"}},
+    };
+    for (const auto& [space, names] : noArgs) {
+        ctx.namespaces[space].noArgFuncs.insert(names.begin(), names.end());
+    }
 }

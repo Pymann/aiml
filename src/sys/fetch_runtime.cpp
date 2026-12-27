@@ -264,7 +264,7 @@ extern "C" char* aiml_fetch(const char* method, const char* url, const char* hea
         if (client != nullptr) {
             AimlHttpMap* hmap = static_cast<AimlHttpMap*>(aiml_http_client_get_headers(client));
             fetch_each_header(headers, [&](const std::string& name, const std::string& value) {
-                if (hmap != nullptr) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
+                if (hmap != nullptr) { aiml_http_header_put(hmap, name.c_str(), value.c_str()); }
             });
             if (body != nullptr && *body != 0) { aiml_http_client_set_body(client, body); }
             resp = aiml_http_client_send(client);
@@ -319,7 +319,7 @@ void fetch_run(std::shared_ptr<FetchJob> job, std::string method, std::string ur
         if (client != nullptr) {
             AimlHttpMap* hmap = static_cast<AimlHttpMap*>(aiml_http_client_get_headers(client));
             fetch_each_header(headers.c_str(), [&](const std::string& name, const std::string& value) {
-                if (hmap != nullptr) { aiml_http_map_put(hmap, name.c_str(), value.c_str()); }
+                if (hmap != nullptr) { aiml_http_header_put(hmap, name.c_str(), value.c_str()); }
             });
             if (!body.empty()) { aiml_http_client_set_body(client, body.c_str()); }
             r = static_cast<AimlHttpResponse*>(aiml_http_client_send(client));
@@ -390,7 +390,7 @@ extern "C" char* aiml_fetch_header_of(int32_t id, const char* name) {
         std::string key = name;
         for (auto& ch : key) { ch = static_cast<char>(aiml::ascii_tolower(static_cast<unsigned char>(ch))); }
         std::lock_guard<std::mutex> lock(job->mu);
-        const char* const value = (job->resp != nullptr) ? aiml_http_map_get(job->resp->headers, key.c_str()) : nullptr;
+        const char* const value = (job->resp != nullptr) ? aiml_http_header_get(job->resp->headers, key.c_str()) : nullptr;
         out = aiml_str_dup(value != nullptr ? value : "");
     } else {
         out = aiml_str_dup("");

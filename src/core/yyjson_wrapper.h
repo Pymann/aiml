@@ -18,6 +18,7 @@ extern "C" {
 // ---------------------------------------------------------------------------
 
 void*  aiml_jw_new();
+void*  aiml_jw_new_arr();                       // the root is an array (a list on its own)
 void   aiml_jw_set_type(void* wv, const char* type_name);
 void   aiml_jw_set_i32 (void* wv, const char* key, int32_t val);
 void   aiml_jw_set_i64 (void* wv, const char* key, int64_t val);
@@ -131,6 +132,10 @@ extern "C" {
 /* Entry points of yyjson_wrapper.cpp that compiled AIML code calls by name. */
 char* aiml_json_style_format(const char* json, int32_t pretty, const char* indent, const char* newline_str, int32_t bare, int32_t skip_empty);
 char* aiml_sys_json_error(void);
+// once after aiml_jr_parse: what the root must be (reads the old wrappers, too)
+void  aiml_jr_root_object(void* rv);
+void  aiml_jr_root_list(void* rv);
+void  aiml_jr_root_map(void* rv);
 #ifdef __cplusplus
 }
 #endif

@@ -866,11 +866,11 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     if (req == nullptr) { err = "cannot build a request for " + url; return false; }
     const std::string token = kontorAuth ? kontorToken() : std::string();   // never to another host
     if (!token.empty()) {
-        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
+        aiml_http_header_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
                           ("Bearer " + token).c_str());
     }
     for (const auto& h : headers) {
-        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), h.first.c_str(), h.second.c_str());
+        aiml_http_header_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), h.first.c_str(), h.second.c_str());
     }
     if (!bodyFile.empty()) { aiml_http_client_set_body_file(req, bodyFile.string().c_str()); }
     if (!toFile.empty()) { aiml_http_client_set_download_to(req, toFile.string().c_str()); }

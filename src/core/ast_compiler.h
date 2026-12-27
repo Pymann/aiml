@@ -14,6 +14,12 @@ namespace AST {
 llvm::Value* coerceFloatToIntegral(CompilerContext& ctx, llvm::Value* v, llvm::Type* dstTy,
                                    const std::string& dstName);
 
+// spec/23: sys.env is the whole environment.  Shared by the two places that refuse
+// `sys.env("HOME")` and `decl: [home, string, sys.env]`.
+inline constexpr const char* kSysEnvHint =
+    "sys.env is the whole environment, a map<string:string>: "
+    "`decl: [envm, map<string:string>, sys.env]`, then `{ call: [envm.get, \"HOME\"] }` (spec/23)";
+
 class Compiler {
 public:
     Compiler(CompilerContext& ctx) : ctx(ctx) {}

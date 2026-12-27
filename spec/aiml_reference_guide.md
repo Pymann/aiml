@@ -223,7 +223,7 @@ Binary memory slices with unified read/write cursor pointers.
 - **`[sys.type, object: any] -> Type`**: Returns the runtime class/model type object.
 - **`sys.env`** `(property)`: Returns environment variables as `map<string, string>`.
 - **`[sys.exe, args: list<string>, options: map] -> process`**: Spawns subprocess, returning an interactive handle allowing `.start()`, `.wait()`, `.kill()`.
-- **`[sys.serialize, obj: any] -> string`**: Recursively serializes models, lists, and maps into a clean JSON string containing `__type` metadata. 
+- **`[sys.serialize, obj: any] -> string`**: Recursively serializes models, lists, and maps into a clean JSON string: a model as an object of its fields, a list as an array, a map as an object of its entries, without any added key. 
 - **`[sys.deserialize, json: string, type_hint: string] -> any`**: Reconstructs JSON structures dynamically into strictly typed AIML models/structs.
 - **`[sys.bundle, selector: any] -> Code`**: Bundles function names or live instances (plus their transitive dependencies) into a serialized AST payload capable of network reflection.
 - **`[sys.load_bundle, pkg: Code]`**, **`[sys.exec, pkg: Code]`**: Loads network-received AST code directly into the global environment or immediately executes it natively.

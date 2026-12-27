@@ -1,0 +1,12 @@
+# SPEC: 23_system
+# spec/23: sys.env is a map<string:string> and goes into nothing else.  Its handle used to
+# land in a string slot and printed as garbage.
+# Expected exit code: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [home, string, { call: [sys.env] }]
+      - print: ["${home}"]
+      - return: 0

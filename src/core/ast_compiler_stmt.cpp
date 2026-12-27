@@ -222,6 +222,21 @@ bool rejectVoidCallInit(CompilerContext& ctx, Expr* initExpr,
         ", ...]` statement (no init). (spec/49 §12)");
     return true;
 }
+
+// spec/23: `sys.env` (property or call) into anything but a map<string:string>.  Its map
+// handle used to land in the slot as it was: a string printed as garbage, an i32 read 0.
+bool rejectSysEnvInit(CompilerContext& ctx, Expr* initExpr, const std::string& targetType,
+                      const std::string& targetDesc, const YAML::Node& srcNode) {
+    auto* const call = dynamic_cast<CallExpr*>(initExpr);
+    auto* const var = dynamic_cast<VariableExpr*>(initExpr);
+    const bool isEnv = (call != nullptr && call->functionName == "sys.env") || (var != nullptr && var->name == "sys.env");
+    if (!isEnv || targetType.empty()) { return false; }
+    std::string bare;
+    for (const char c : targetType) { if (c != ' ') { bare += c; } }
+    if (bare == "map<string:string>") { return false; }
+    LOG_ERROR(ctx.fmtLoc(srcNode) + targetDesc + " from sys.env.  " + kSysEnvHint);
+    return true;
+}
 }  // namespace
 
 namespace {
@@ -2652,6 +2667,11 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 decl->sourceNode)) {
             return;
         }
+        if (rejectSysEnvInit(ctx, decl->initialValue.get(), decl->typeName,
+                "cannot initialize '" + decl->varName + "' of type '" + decl->typeName + "'",
+                decl->sourceNode)) {
+            return;
+        }
         // Map literal: decl: [name, map<K:V>, {"k1": v1, "k2": v2, ...}]
         // Map is already alloc'd above (initMap); emit one put per entry.
         if (tName.rfind("map<", 0) == 0 && tName.back() == '>') {
@@ -4054,6 +4074,9 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     }
     if (rejectVoidCallInit(ctx, setStmt->value.get(),
             "cannot assign to '" + targetStr + "'",
+            setStmt->sourceNode)
+        || rejectSysEnvInit(ctx, setStmt->value.get(), ctx.deserializeTargetType,
+            "cannot assign to '" + targetStr + "' of type '" + ctx.deserializeTargetType + "'",
             setStmt->sourceNode)) {
         ctx.deserializeTargetType.clear();
         return;

@@ -238,6 +238,12 @@ the answer is there.
   table.  Job numbers are process-wide; any thread may poll any job.
 - **F32-2-73** `http.fetch_status()` is not touched by these calls.
 
+**Header names** match in any case (RFC 9110 §5.1), on requests, responses and
+`srv.set_header`: `headers.set` with a name that is already there in another case replaces
+its value and keeps the first spelling, `headers.get` finds it.  Until 2026-12-27
+`Content-Type` set by a handler was sent next to the default `content-type: text/plain`
+(`tests/test_http_header_case.aiml`).  Query parameters and cookies stay case-sensitive.
+
 ```aiml
 - decl: [job, i32, { call: [http.fetch_start, "POST", api_url, header_lines, request_json] }]
 # ... every frame:

@@ -281,11 +281,13 @@ The `io` namespace accepts only `path`, never `string`:
 # Directory contents (returns list<path> — no strings!)
 - decl: [entries, list<path>]
 - set: [entries, { call: [io.list_dir, p] }]
-- for_each:
-    var: entry
-    in: entries
+- decl: [idx, i32, 0]
+- while:                        # there is no element-wise loop (spec/06)
+    condition: { lt: [idx, entries.len] }
     body:
+      - decl: [entry, path, { at: [entries, idx] }]
       - print: ["${entry}"]     # path has an implicit display representation in interpolation
+      - set: [idx, { +: [idx, 1] }]
 
 # Create directory
 - call: [io.mkdir, p]
