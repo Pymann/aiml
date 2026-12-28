@@ -46,6 +46,8 @@ Differences from AIML:
   `static_assert`. They cover subgroups (`"fx.effects"`) and follow port bindings. `cg::to_dot`
   emits a diagram.
 
-`./run_tests.sh [compiler...]` builds and runs the tests and the example, and checks that each
+`make` builds and runs the example, `make dot` prints its architecture graph, `make bench` runs the
+benchmark and `make clean` removes the build. `make test` (or `./run_tests.sh [compiler...]`) builds
+and runs the tests and the example, and checks that each
 program in `tests/fail` is rejected with the diagnostic named in its first line. Tested with
 GCC 13.3, GCC 14.2 and Clang 18.1. MSVC is untested. Measurements: `bench/`.
