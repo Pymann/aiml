@@ -1,3 +1,0 @@
-bob: 14
-bolt:4
-bear:2
