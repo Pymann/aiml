@@ -40,8 +40,11 @@ Differences from AIML:
   `example/runtime.cpp` does, to check all of them.
 - A method that collides with a base-class method is an error where it is called, not where the
   group is defined.
-- Additional: `cg::reaches_v` and `cg::acyclic_v` for architecture rules in a `static_assert`, and
-  `cg::to_dot` for a diagram.
+- A mixin that implements an interface must not follow an edge in its constructor or destructor.
+  The library cannot check that.
+- Additional: `cg::sees_v`, `cg::reaches_v` and `cg::acyclic_v` for architecture rules in a
+  `static_assert`. They cover subgroups (`"fx.effects"`) and follow port bindings. `cg::to_dot`
+  emits a diagram.
 
 `./run_tests.sh [compiler...]` builds and runs the tests and the example, and checks that each
 program in `tests/fail` is rejected with the diagnostic named in its first line. Tested with

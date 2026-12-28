@@ -27,6 +27,7 @@ using MatchRuntime = cg::group<MatchSpec>;
 
 // Architecture rules, as compile-time tests:
 static_assert(!cg::reaches_v<MatchRuntime, "cards", "match">, "services stay below coordinators");
+static_assert(cg::reaches_v<MatchRuntime, "combat", "cards">);   // match -> fx.effects -> port
 
 // Compile the coordination bodies once, in runtime.cpp.
 extern template struct MatchCoordination<cg::node<MatchSpec, "match">>;

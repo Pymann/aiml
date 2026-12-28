@@ -384,7 +384,8 @@ constexpr T&& unwrap(T&& v) {
 
 // A mixin adds behaviour, not state.  A stateless mixin with trivial special
 // members also cannot run code while the group is under construction.  A mixin that
-// implements an interface may carry that interface's vtable pointer.
+// implements an interface may carry that interface's vtable pointer; the library
+// cannot check its constructor and destructor, which must not call see().
 template <class M>
 inline constexpr bool stateless_mixin =
     (std::is_empty_v<M> && std::is_trivially_default_constructible_v<M> &&
@@ -428,6 +429,8 @@ inline constexpr std::size_t mixin_count<methods<M...>> = sizeof...(M);
 
 struct no_link {};
 struct embed_t {};
+template <class Spec, std::size_t I>
+struct node_leaf;
 
 }  // namespace detail
 
@@ -450,14 +453,17 @@ class node : public detail::node_base<
 public:
     using base_type = typename entry::base;
 
-    node(group<Spec>* owner, const typename model::params& params)
-        : node::node_base(params, typename entry::construct_t{}) {
-        if constexpr (linked) owner_ = owner;
-    }
     node(const node&) = delete;
     node& operator=(const node&) = delete;
 
 private:
+    // Only a group creates nodes.
+    template <class, std::size_t> friend struct detail::node_leaf;
+    node(group<Spec>* owner, const typename model::params& params)
+        : node::node_base(params, typename entry::construct_t{}) {
+        if constexpr (linked) owner_ = owner;
+    }
+
     // Only the coordination methods of this very instance may follow its edges.
     static_assert(detail::mixin_count<methods_t> <= 8, "classgroup: at most 8 mixins per instance");
     friend typename detail::mixin_at<0, node, methods_t>::type;
@@ -893,35 +899,151 @@ template <class Contract, class Group>
 
 namespace detail {
 
+// The analysis works on the whole tree: every instance of the group and of its
+// subgroups is a vertex, named "inst" or "sub.inst".  An edge to a port leads to
+// the instance the parent bound to it.
+
+template <class Spec>
+constexpr std::size_t flat_size();
+template <class Spec>
+constexpr std::size_t flat_index(std::string_view name);
+
+template <class Spec, std::size_t... I>
+constexpr std::size_t flat_size_subs(std::index_sequence<I...>) {
+    return (std::size_t{0} + ... + flat_size<typename model<Spec>::subs::template at<I>::spec>());
+}
+template <class Spec>
+constexpr std::size_t flat_size() {
+    return model<Spec>::insts::size + flat_size_subs<Spec>(typename model<Spec>::subs::sequence{});
+}
+
+template <class Spec, std::size_t... I>
+constexpr std::size_t flat_index_sub([[maybe_unused]] std::size_t sub,
+                                     [[maybe_unused]] std::string_view tail,
+                                     std::index_sequence<I...>) {
+    [[maybe_unused]] std::size_t offset = model<Spec>::insts::size;
+    std::size_t result = npos;
+    ([&] {
+        using child = typename model<Spec>::subs::template at<I>::spec;
+        if (I == sub)
+            if (const std::size_t i = flat_index<child>(tail); i != npos) result = offset + i;
+        offset += flat_size<child>();
+    }(), ...);
+    return result;
+}
+template <class Spec>
+constexpr std::size_t flat_index(std::string_view name) {
+    const std::size_t d = find_dot(name);
+    if (d == npos) return model<Spec>::inst(name);
+    const std::size_t sub = model<Spec>::sub(name.substr(0, d));
+    if (sub == npos) return npos;
+    return flat_index_sub<Spec>(sub, name.substr(d + 1), typename model<Spec>::subs::sequence{});
+}
+
+template <std::size_t N>
+using adjacency = std::array<std::array<bool, N>, N>;
+template <class Spec>
+using port_targets = std::array<std::size_t, model<Spec>::prts::size>;
+
+template <class Spec, std::size_t N>
+constexpr void flat_edges(adjacency<N>& m, std::size_t base, const port_targets<Spec>& ports);
+
+template <class Spec, std::size_t N, std::size_t... I>
+constexpr void flat_instance_edges([[maybe_unused]] adjacency<N>& m,
+                                   [[maybe_unused]] std::size_t base,
+                                   [[maybe_unused]] const port_targets<Spec>& ports,
+                                   std::index_sequence<I...>) {
+    ([&] {
+        for (auto target : model<Spec>::insts::template at<I>::edges) {
+            std::size_t to = npos;
+            if (const std::size_t p = model<Spec>::prt(target); p != npos) to = ports[p];
+            else if (const std::size_t i = flat_index<Spec>(target); i != npos) to = base + i;
+            if (to != npos) m[base + I][to] = true;
+        }
+    }(), ...);
+}
+
+template <class Parent, class Child, class... B>
+constexpr void bound_targets([[maybe_unused]] port_targets<Child>& targets,
+                             [[maybe_unused]] std::size_t base, std::tuple<B...>*) {
+    ([&] {
+        const std::size_t port = model<Child>::prt(B::port.view());
+        const std::size_t source = model<Parent>::inst(B::source.view());
+        if (port != npos && source != npos) targets[port] = base + source;
+    }(), ...);
+}
+
+template <class Spec, std::size_t N, std::size_t... I>
+constexpr void flat_subgroup_edges([[maybe_unused]] adjacency<N>& m, std::size_t base,
+                                   std::index_sequence<I...>) {
+    [[maybe_unused]] std::size_t offset = base + model<Spec>::insts::size;
+    ([&] {
+        using sub = typename model<Spec>::subs::template at<I>;
+        port_targets<typename sub::spec> targets{};
+        for (auto& t : targets) t = npos;
+        bound_targets<Spec, typename sub::spec>(targets, base,
+                                                static_cast<typename sub::binds*>(nullptr));
+        flat_edges<typename sub::spec, N>(m, offset, targets);
+        offset += flat_size<typename sub::spec>();
+    }(), ...);
+}
+
+template <class Spec, std::size_t N>
+constexpr void flat_edges(adjacency<N>& m, std::size_t base, const port_targets<Spec>& ports) {
+    flat_instance_edges<Spec, N>(m, base, ports, typename model<Spec>::insts::sequence{});
+    flat_subgroup_edges<Spec, N>(m, base, typename model<Spec>::subs::sequence{});
+}
+
 template <class Spec>
 struct topology {
-    using insts = typename model<Spec>::insts;
-    static constexpr std::size_t n = insts::size;
-    using matrix = std::array<std::array<bool, n>, n>;
+    static constexpr std::size_t n = flat_size<Spec>();
 
-    static consteval matrix direct() {
-        matrix m{};
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
-            ([&] {
-                for (auto target : insts::template at<I>::edges)
-                    if (auto j = model<Spec>::inst(target); j != npos) m[I][j] = true;
-            }(), ...);
-        }(typename insts::sequence{});
+    static constexpr adjacency<n> direct = [] {
+        adjacency<n> m{};
+        port_targets<Spec> open{};   // the ports of the outermost group lead nowhere
+        for (auto& t : open) t = npos;
+        flat_edges<Spec, n>(m, 0, open);
         return m;
+    }();
+
+    /// Is there a path of at least one edge?
+    static constexpr bool reaches(std::size_t from, std::size_t to) {
+        std::array<bool, n> seen{};
+        std::array<std::size_t, n> todo{};
+        std::size_t count = 0;
+        todo[count++] = from;
+        while (count != 0) {
+            const std::size_t i = todo[--count];
+            for (std::size_t j = 0; j < n; ++j)
+                if (direct[i][j] && !seen[j]) {
+                    seen[j] = true;
+                    todo[count++] = j;
+                }
+        }
+        return seen[to];
     }
-    static consteval matrix closure() {
-        matrix m = direct();
-        for (std::size_t k = 0; k < n; ++k)
-            for (std::size_t i = 0; i < n; ++i)
-                if (m[i][k])
-                    for (std::size_t j = 0; j < n; ++j) m[i][j] = m[i][j] || m[k][j];
-        return m;
+
+    static constexpr bool acyclic() {
+        std::array<std::size_t, n> incoming{}, todo{};
+        std::size_t count = 0, removed = 0;
+        for (std::size_t i = 0; i < n; ++i)
+            for (std::size_t j = 0; j < n; ++j)
+                if (direct[i][j]) ++incoming[j];
+        for (std::size_t i = 0; i < n; ++i)
+            if (incoming[i] == 0) todo[count++] = i;
+        while (count != 0) {
+            const std::size_t i = todo[--count];
+            ++removed;
+            for (std::size_t j = 0; j < n; ++j)
+                if (direct[i][j] && --incoming[j] == 0) todo[count++] = j;
+        }
+        return removed == n;
     }
 };
 
 template <class Spec, fixed_string Name>
 consteval std::size_t known() {
-    constexpr std::size_t i = model<Spec>::template inst_v<Name>;
+    constexpr std::size_t i = flat_index<Spec>(Name.view());
     static_assert(i != npos, "classgroup: no such instance");
     return i;
 }
@@ -984,24 +1106,22 @@ void dot_body(std::string& out, const std::string& prefix, const std::string& in
 
 }  // namespace detail
 
-/// Does instance A of the group declare an edge to instance B?
+// Architecture rules for a static_assert.  A name is "inst" or "sub.inst".  The
+// rules look at the whole tree: they follow port bindings and ignore `exports`.
+
+/// Does A have an edge to B, directly or through a port?
 template <class Group, fixed_string A, fixed_string B>
-inline constexpr bool sees_v = detail::topology<typename Group::spec>::direct()
+inline constexpr bool sees_v = detail::topology<typename Group::spec>::direct
     [detail::known<typename Group::spec, A>()][detail::known<typename Group::spec, B>()];
 
-/// Is B reachable from A over the edges of the group?
+/// Is there a path of edges from A to B?
 template <class Group, fixed_string A, fixed_string B>
-inline constexpr bool reaches_v = detail::topology<typename Group::spec>::closure()
-    [detail::known<typename Group::spec, A>()][detail::known<typename Group::spec, B>()];
+inline constexpr bool reaches_v = detail::topology<typename Group::spec>::reaches(
+    detail::known<typename Group::spec, A>(), detail::known<typename Group::spec, B>());
 
-/// Is the group free of cycles?
+/// Is the group, with its subgroups, free of cycles?
 template <class Group>
-inline constexpr bool acyclic_v = [] {
-    constexpr auto m = detail::topology<typename Group::spec>::closure();
-    for (std::size_t i = 0; i < m.size(); ++i)
-        if (m[i][i]) return false;
-    return true;
-}();
+inline constexpr bool acyclic_v = detail::topology<typename Group::spec>::acyclic();
 
 /// The group's architecture as a Graphviz graph.
 template <class Group>

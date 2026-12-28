@@ -13,27 +13,27 @@ hand     median 2.793 ns  p10 2.638  p90 3.615
 virtual  median 8.281 ns  p10 8.039  p90 10.405
 bytes: group 1136, hand 1144, services alone 1112
 
-compile_time.py 5 g++ clang++
+compile_time.py 3 g++ clang++
 compiler	form	N	median_s	min_s	max_s
-g++	header	0	0.459	0.381	0.565
-g++	group	10	0.712	0.518	0.907
-g++	hand	10	0.033	0.027	0.043
-g++	group	20	0.768	0.634	0.933
-g++	hand	20	0.048	0.040	0.063
-g++	group	40	1.176	0.838	1.360
-g++	hand	40	0.069	0.056	0.101
-g++	group	80	1.389	1.221	2.159
-g++	hand	80	0.190	0.136	0.213
-g++	group	160	3.261	2.842	3.701
-g++	hand	160	0.319	0.294	0.468
-clang++	header	0	0.562	0.537	0.827
-clang++	group	10	0.659	0.645	1.016
-clang++	hand	10	0.056	0.040	0.058
-clang++	group	20	0.850	0.750	1.003
-clang++	hand	20	0.073	0.071	0.083
-clang++	group	40	1.261	1.186	1.694
-clang++	hand	40	0.151	0.138	0.213
-clang++	group	80	2.279	1.984	3.289
-clang++	hand	80	0.348	0.330	0.416
-clang++	group	160	4.725	4.251	7.041
-clang++	hand	160	1.193	0.924	1.382
+g++	header	0	0.482	0.408	0.482
+g++	group	10	0.585	0.544	0.639
+g++	hand	10	0.031	0.031	0.035
+g++	group	20	0.686	0.634	0.686
+g++	hand	20	0.043	0.040	0.047
+g++	group	40	0.889	0.828	1.342
+g++	hand	40	0.063	0.063	0.066
+g++	group	80	1.331	1.293	1.721
+g++	hand	80	0.203	0.121	0.235
+g++	group	160	3.126	2.766	3.140
+g++	hand	160	0.342	0.306	0.500
+clang++	header	0	0.472	0.464	0.490
+clang++	group	10	0.582	0.572	0.596
+clang++	hand	10	0.040	0.038	0.053
+clang++	group	20	0.722	0.706	0.738
+clang++	hand	20	0.092	0.080	0.107
+clang++	group	40	1.028	0.990	1.054
+clang++	hand	40	0.138	0.137	0.138
+clang++	group	80	1.911	1.858	1.963
+clang++	hand	80	0.334	0.317	0.353
+clang++	group	160	3.996	3.974	4.146
+clang++	hand	160	0.839	0.817	1.335

@@ -125,11 +125,41 @@ struct OuterSpec {
     using subgroups = cg::subgroups<cg::subgroup<"srv", ServerSpec, cg::construct<21>>>;
 };
 static_assert(!std::is_default_constructible_v<cg::group<EffectSpec>>);  // open port
+// Architecture rules look through subgroups and port bindings.
+static_assert(cg::sees_v<cg::group<ServerSpec>, "match", "fx.effects">);
+static_assert(cg::sees_v<cg::group<ServerSpec>, "fx.effects", "cards">);   // via the port
+static_assert(cg::reaches_v<cg::group<ServerSpec>, "match", "cards">);
+static_assert(cg::reaches_v<cg::group<ServerSpec>, "match", "fx.triggers">);
+static_assert(!cg::reaches_v<cg::group<ServerSpec>, "cards", "match">);
+static_assert(!cg::reaches_v<cg::group<ServerSpec>, "fx.triggers", "fx.effects">);
+static_assert(cg::acyclic_v<cg::group<ServerSpec>>);
+static_assert(cg::reaches_v<cg::group<OuterSpec>, "srv.match", "srv.cards">);
+static_assert(!cg::reaches_v<cg::group<OuterSpec>, "top", "srv.cards">);
+static_assert(!cg::reaches_v<cg::group<EffectSpec>, "effects", "effects">);  // unbound port
+
+// A cycle that exists only through a port: hub -> in.leaf -> (port) -> hub.
+struct Hub { int v = 1; };
+struct Leaf { int v = 2; };
+template <class Self> struct HubM { int down() { return cg::self(this).see("in.leaf"_i).v; } };
+template <class Self> struct LeafM { int up() { return cg::self(this).see("up"_i).v; } };
+struct InnerSpec {
+    using ports = cg::ports<cg::port<"up", Hub>>;
+    using instances = cg::instances<cg::instance<"leaf", Leaf, cg::sees<"up">, cg::methods<LeafM>>>;
+};
+struct LoopSpec {
+    using instances = cg::instances<cg::instance<"hub", Hub, cg::sees<"in.leaf">, cg::methods<HubM>>>;
+    using subgroups = cg::subgroups<cg::subgroup<"in", InnerSpec, cg::bind<"up", "hub">>>;
+};
+static_assert(!cg::acyclic_v<cg::group<LoopSpec>>);
+static_assert(cg::reaches_v<cg::group<LoopSpec>, "hub", "hub">);
+static_assert(cg::acyclic_v<cg::group<InnerSpec>>);
 void nesting() {
     cg::group<ServerSpec> g({21});
     CHECK(g["match"_i].wired_with == 21);
     CHECK(g["match"_i].play() == 43);
     CHECK(g["fx"_i]["effects"_i].at_wire == 21);
+    cg::group<LoopSpec> loop;
+    CHECK(loop["hub"_i].down() == 2 && loop["in.leaf"_i].up() == 1);
     cg::group<OuterSpec> o;
     CHECK(o["srv.fx.effects"_i].run() == 42);
     CHECK(o["srv.match"_i].play() == 43);
