@@ -1,0 +1,17 @@
+digraph "MatchRuntime" {
+  "cards" [label="cards"];
+  "match" [label="match"];
+  "combat" [label="combat"];
+  subgraph "cluster_fx" {
+    label="fx";
+    "fx.effects" [label="effects"];
+    "fx.triggers" [label="triggers"];
+    "fx.cards" [label="cards", style=dashed];
+    "fx.effects" -> "fx.cards";
+    "fx.effects" -> "fx.triggers";
+  }
+  "fx.cards" -> "cards" [style=dashed];
+  "match" -> "fx.effects";
+  "match" -> "combat";
+  "combat" -> "match";
+}
