@@ -11,6 +11,7 @@
 #include "src/core/obfuscate.h"
 #include "src/core/optimize.h"
 #include "src/core/compile_lock.h"
+#include "src/core/import_jobs.h"
 #include "exec_impl.h"
 #include "src/core/builtin_registry.h"
 #include "src/core/asset_scanner.h"
@@ -1481,9 +1482,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
             // Pass 1.5: Compile deferred imports to .o files.
             // Now all types from ALL imports are registered in ctx, so
             // sub-compilers can resolve cross-import type references.
-            for (const auto& importPath : *deferredImports) {
-                this->resolveImport(importPath);
-            }
+            this->resolveImports(*deferredImports);
             // Propagate linked objects accumulated during deferred compilation.
             for (const auto& obj : this->linkedObjects) {
                 if (std::find(ctx.objectFilesToLink.begin(), ctx.objectFilesToLink.end(), obj)
@@ -4481,49 +4480,56 @@ void AIMLCompiler::resolveImport(const std::string& path) {
         fs::remove(tmpPath, ec);
     }
 
-    // Propagate transitive linked objects from sub-compiler
-    for (const auto& obj : subCompiler.linkedObjects) {
-        if (std::find(linkedObjects.begin(), linkedObjects.end(), obj) == linkedObjects.end()) {
-            linkedObjects.push_back(obj);
-        }
-    }
-
-    // Propagate transitive imported source files from sub-compiler
-    for (const auto& src : subCompiler.importedSourceFiles) {
-        if (std::find(importedSourceFiles.begin(), importedSourceFiles.end(), src) == importedSourceFiles.end()) {
-            importedSourceFiles.push_back(src);
-        }
-    }
-
-    // Propagate transitive prefab decl/use sets for Tier-3 dead-prefab analysis.
-    allPrefabDecls.insert(subCompiler.allPrefabDecls.begin(), subCompiler.allPrefabDecls.end());  // name -> file
-    allPrefabMeta.insert(subCompiler.allPrefabMeta.begin(), subCompiler.allPrefabMeta.end());
-    for (const auto& kv : subCompiler.allPrefabInstMethods) {
-        allPrefabInstMethods[kv.first].insert(kv.second.begin(), kv.second.end());
-    }
-    allPrefabDynamicChild.insert(subCompiler.allPrefabDynamicChild.begin(),
-                                 subCompiler.allPrefabDynamicChild.end());
-    for (const auto& kv : subCompiler.allPrefabVisibleManaged) {
-        allPrefabVisibleManaged[kv.first].insert(kv.second.begin(), kv.second.end());
-    }
-    allPrefabUses.insert(subCompiler.allPrefabUses.begin(),  subCompiler.allPrefabUses.end());
-    allServiceDecls.insert(subCompiler.allServiceDecls.begin(), subCompiler.allServiceDecls.end());
-    allServiceUses.insert(subCompiler.allServiceUses.begin(),   subCompiler.allServiceUses.end());
-
-    // Propagate transitive enum decl/use sets for unused-enumerator analysis.
-    for (const auto& kv : subCompiler.allEnumDeclMembers) {
-        allEnumDeclMembers[kv.first].insert(kv.second.begin(), kv.second.end());
-    }
-    for (const auto& kv : subCompiler.allEnumUsedMembers) {
-        allEnumUsedMembers[kv.first].insert(kv.second.begin(), kv.second.end());
-    }
-    for (const auto& kv : subCompiler.allEnumDeclLoc) {
-        allEnumDeclLoc.emplace(kv.first, kv.second);
-    }
+    // Linked objects, source files and the facts of the whole-program checks.
+    mergeFacts(subCompiler);
     if (reportPrefabsMode) {
         allPrefabReport.insert(allPrefabReport.end(),
             subCompiler.allPrefabReport.begin(), subCompiler.allPrefabReport.end());
     }
 
     linkedObjects.push_back(objPath);
+}
+
+void AIMLCompiler::resolveImports(const std::vector<std::string>& paths) {
+    // Without noCache the imports share a cache table of this process (compiledKeys), and
+    // --prefab-report prints lines that are no facts: both stay in one process.
+    if (importJobs <= 1 || paths.size() <= 1 || !noCache || reportPrefabsMode) {
+        for (const std::string& path : paths) { resolveImport(path); }
+        return;
+    }
+    // Biggest source first, so that no long one is left alone at the end.
+    std::vector<uintmax_t> sizes;
+    std::vector<size_t> order;
+    for (const std::string& path : paths) {
+        std::error_code ec;
+        const uintmax_t size = fs::file_size(path, ec);
+        order.push_back(order.size());
+        sizes.push_back(ec ? 0 : size);
+    }
+    std::stable_sort(order.begin(), order.end(), [&sizes](size_t a, size_t b) { return sizes[a] > sizes[b]; });
+
+    const std::vector<aiml::ForkResult> results = aiml::forkEach(order, importJobs, [&](size_t i) {
+        aiml::renewCompileMutexInChild();
+        // In the child: this compiler is a copy, emptied so that it reports this import only.
+        static_cast<aiml::ImportFacts&>(*this) = aiml::ImportFacts{};
+        importJobs = 1;
+        const int32_t before = Logger::instance().threadErrorCount();
+        resolveImport(paths[i]);
+        return std::to_string(Logger::instance().threadErrorCount() - before) + "\n" + packFacts();
+    });
+    for (size_t i = 0; i < paths.size(); ++i) {
+        const aiml::ForkResult& r = results[i];
+        std::cout << r.out << std::flush;
+        std::cerr << r.err << std::flush;
+        aiml::ImportFacts facts;
+        const size_t eol = r.data.find('\n');
+        if (!r.failure.empty()) {
+            LOG_ERROR(paths[i] + ": the import was not compiled: " + r.failure);
+        } else if (eol == std::string::npos || !facts.unpackFacts(r.data.substr(eol + 1))) {
+            LOG_ERROR(paths[i] + ": the import was not compiled: its result is incomplete");
+        } else {
+            Logger::instance().addErrors(std::stoi(r.data.substr(0, eol)));
+            mergeFacts(facts);
+        }
+    }
 }

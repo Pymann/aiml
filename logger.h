@@ -47,6 +47,8 @@ public:
     // and after: a compilation stays on one thread, and what other threads of the program
     // report meanwhile is not its error (spec/62 F62-99).
     int32_t threadErrorCount() const { return threadState().errors; }
+    // Errors another process has already printed for this thread (spec/68 F68-196).
+    void addErrors(int32_t n) { errorCount_ += n; threadState().errors += n; }
 
     // Suppress all output (errors still counted but not printed)
     void setSuppressed(bool s) { suppressed_ = s; }

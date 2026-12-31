@@ -705,8 +705,20 @@ the build does itself, before anything is compiled — in the user's own cache, 
   `.d` names, or when a file the `.d` names is gone; otherwise one line says it is up to date.
   `-j <n>` (or `jobs`; default: the number of processors) compiles run at once.  The first
   failure lets the running compiles finish, links nothing and ends the build naming the source.
-  The link takes the sources' objects in source order, then the objects of `.aiml` sources
-  (F68-83).
+  The same jobs compile the `.aiml` sources (F68-196).  The link takes the sources' objects in
+  source order, then the objects of `.aiml` sources (F68-83).
+- **F68-196** **`.aiml` compiles in parallel**, as exodus starts them: the `.aiml` sources of a
+  configuration compile at once, each by a compiler process of its own, `-j <n>` (or `jobs`;
+  default: the number of processors) at a time.  A program is usually ONE source with many
+  imports, so the jobs reach the imports too: `aiml <file> -o <output> -j <n>` compiles the
+  imports of the file `n` at a time, each in a forked process, then the file itself.
+  `aiml build` divides its jobs between the sources (`jobs / sources`, at least one each) and
+  hands the share down as `$AIML_JOBS`, not as an option: an older compiler ignores it.  Objects,
+  `.d` file, messages and their order are the same for every `n`; the messages of an import
+  appear when all imports are compiled.  An import that fails, or whose process dies, is named
+  and fails the compile.  Without `-j` and `$AIML_JOBS` a direct `aiml <file> -o …` compiles one
+  import after the other, because the build tool above it (exodus) runs its own jobs.  `-j` changes
+  nothing for a program run by the JIT.  Test: `tests/parallel_build/run.sh`.
 - **F68-113** **`output_type: static_lib`** is `<linker> rcs <output> <objects>` with `linker.name`
   (default `ar`; `emar` for wasm32 objects).  The archive is removed first, so a source that left
   the configuration leaves no member behind.  No flags, libraries or rpath — an archive links

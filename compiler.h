@@ -9,7 +9,7 @@
 #include <memory>
 #include <unordered_set>
 #include "logger.h"
-#include "src/core/prefab_meta.h"
+#include "src/core/import_facts.h"
 
 // Forward declarations
 namespace llvm {
@@ -34,7 +34,7 @@ namespace llvm {
     class TargetMachine;
 }
 
-class AIMLCompiler {
+class AIMLCompiler : public aiml::ImportFacts {
 public:
     AIMLCompiler(const AIMLCompiler&) = delete;
     AIMLCompiler& operator=(const AIMLCompiler&) = delete;
@@ -127,6 +127,9 @@ public:
     
     // Dependency & Caching Methods
     void resolveImport(const std::string& path);
+    // spec/68 F68-196: all of them, `importJobs` at a time in processes of their own.
+    // Result, messages and their order are those of one resolveImport() after the other.
+    void resolveImports(const std::vector<std::string>& paths);
     // Compute the cache key for an import (spec/37 §3): source hash +
     // transitive imports + library mode + compiler binary id.
     // outObjPath is set to the keyed object path (always; whether hit or miss).
@@ -140,36 +143,7 @@ public:
     void collectTransitiveImports(const std::string& path,
                                   std::set<std::string>& visited) const;
     
-    std::vector<std::string> linkedObjects;
-    std::vector<std::string> importedSourceFiles;  // source paths of all imports (for .d file)
-    // Tier-3 dead-prefab analysis (spec/44_8): union of all `- prefab:` names
-    // declared, and all names instantiated via engine.instantiate("<literal>"),
-    // across this module AND every (transitive) import.  Merged up through
-    // resolveImport() exactly like importedSourceFiles.  At the top-level
-    // (non-library) build, prefabs in allPrefabDecls \ allPrefabUses are warned
-    // as declared-but-never-instantiated.
-    // Name -> file in which the prefab was declared.  Previously only the names:
-    // the warning about a dead prefab therefore could not name a file, and
-    // in a build across several files "somewhere" is not a location
-    // (spec/49 F49-100).
-    std::map<std::string, std::string> allPrefabDecls;
-    // Tier 4 (spec/44_8): declarations and the methods called on their instances,
-    // merged across all modules -- the same construction as allPrefabDecls.
-    std::map<std::string, aiml::prefab::Meta> allPrefabMeta;
-    std::map<std::string, std::set<std::string>> allPrefabInstMethods;
-    std::set<std::string> allPrefabDynamicChild;
-    std::map<std::string, std::set<std::string>> allPrefabVisibleManaged;
-    std::set<std::string> allPrefabUses;
-    std::map<std::string, std::string> allServiceDecls;  // spec/66 §5.6
-    std::set<std::string> allServiceUses;
-    // Unused-enumerator analysis (spec/49): union across this module AND every
-    // (transitive) import of declared enum members (qualified enum → members),
-    // referenced members, and each enum's decl location.  Merged up through
-    // resolveImport() like allPrefab*.  At the top-level build, members in
-    // allEnumDeclMembers \ allEnumUsedMembers are warned as never-referenced.
-    std::map<std::string, std::set<std::string>> allEnumDeclMembers;
-    std::map<std::string, std::set<std::string>> allEnumUsedMembers;
-    std::map<std::string, std::string>            allEnumDeclLoc;
+    // linkedObjects, importedSourceFiles and the all… sets: see ImportFacts.
     // `--prefab-report`: analysis-only mode.  Collects prefab wiring facts
     // (declarations, instantiate sites, spawn/payload_spawn wiring, child
     // accesses) across the whole build, prints a grouped report at the top
@@ -208,6 +182,9 @@ public:
     // spec/70 §12: `-O<n>`, 0..3.  0 (default) runs no optimization pipeline, the
     // object is the one aiml has always written.  Handed to the sub-compilers of imports.
     int32_t optimizeLevel = 0;
+    // spec/68 F68-196: how many imports compile at once.  Only the command line sets it,
+    // for `-o` output: a process with other threads must not fork a compile.
+    int32_t importJobs = 1;
     float64_t phaseParseMs = 0.0;    // stream parse AND AST build: one pass (§11.2)
     float64_t phaseReparseMs = 0.0;  // config load + sourceNode tree: the two additional parses
     float64_t phaseIrMs = 0.0;       // registerTypes / synthesize* / astCompiler.compile

@@ -1330,26 +1330,24 @@ std::vector<std::string> cCompileLine(const Config& c, const std::string& src, c
     return cmd;
 }
 
-// Compile what is not up to date, `jobs` at a time; the first failure is named.
-std::vector<std::string> compileC(const Config& c, const std::vector<std::string>& srcs,
-                                  const fs::path& dir, int32_t jobs, const std::string& file) {
-    std::vector<std::string> objects;
-    struct Job { std::string src; fs::path obj; };
-    std::vector<Job> todo;
-    std::error_code ec;
-    for (const std::string& src : srcs) {
-        fs::path obj = objectBase(dir, src).replace_extension(".o");
-        objects.push_back(obj.string());
-        fs::create_directories(obj.parent_path(), ec);
-        if (upToDate(src, obj, c)) { say("  " + src + " is up to date"); }
-        else { todo.push_back({src, obj}); }
-    }
-    if (todo.empty()) { return objects; }
-    if (jobs <= 0) { jobs = static_cast<int>(std::max(1U, std::thread::hardware_concurrency())); }
-    jobs = std::min<int>(jobs, static_cast<int>(todo.size()));
+struct CompileJob {
+    std::string src;
+    fs::path obj;
+    std::vector<std::string> cmd;
+};
+
+// `-j`, else the configuration's `jobs`, else one per processor (F68-112).
+int32_t jobCount(int32_t jobs) {
+    return jobs > 0 ? jobs : static_cast<int32_t>(std::max(1U, std::thread::hardware_concurrency()));
+}
+
+// Runs the compiles, `jobs` at a time, each in a process of its own.  The first failure
+// lets the running ones finish and is named.
+void runCompiles(const std::vector<CompileJob>& todo, int32_t jobs, const std::vector<std::string>& env,
+                 const std::string& file) {
     std::atomic<size_t> next{0};
     std::atomic<bool> failed{false};
-    std::string failedSrc;
+    const CompileJob* failedJob = nullptr;
     int32_t failedRc = 0;
     std::mutex failMutex;
     auto worker = [&]() {
@@ -1357,24 +1355,42 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
             if (failed) { return; }
             size_t i = next++;
             if (i >= todo.size()) { return; }
-            std::vector<std::string> cmd = cCompileLine(c, todo[i].src, todo[i].obj);
-            say(show(cmd));
-            int32_t rc = spawnWait(cmd, c.env, "", false);
+            say(show(todo[i].cmd));
+            int32_t rc = spawnWait(todo[i].cmd, env, "", false);
             if (rc != 0) {
                 std::lock_guard<std::mutex> lock(failMutex);
-                if (!failed) { failedSrc = todo[i].src; failedRc = rc; }
+                if (!failed) { failedJob = &todo[i]; failedRc = rc; }
                 failed = true;
+                std::error_code ec;
                 fs::remove(todo[i].obj, ec);   // a half-written object is not up to date
             }
         }
     };
     std::vector<std::thread> pool;
-    for (int32_t i = 0; i < jobs; ++i) { pool.emplace_back(worker); }
+    const int32_t workers = std::min<int32_t>(jobs, static_cast<int32_t>(todo.size()));
+    for (int32_t i = 0; i < workers; ++i) { pool.emplace_back(worker); }
     for (auto& th : pool) { th.join(); }
-    if (failed) {
-        if (failedRc == 127) { refuse(file + ": compiling " + failedSrc + ": '" + c.compiler + "' could not be run (not on PATH?)"); }
-        refuse(file + ": compiling " + failedSrc + " failed (exit " + std::to_string(failedRc) + ")");
+    if (failedJob != nullptr) {
+        const std::string what = file + ": compiling " + failedJob->src;
+        if (failedRc == 127) { refuse(what + ": '" + failedJob->cmd[0] + "' could not be run (not on PATH?)"); }
+        refuse(what + " failed (exit " + std::to_string(failedRc) + ")");
     }
+}
+
+// Compile what is not up to date; the objects of all sources, in their order.
+std::vector<std::string> compileC(const Config& c, const std::vector<std::string>& srcs,
+                                  const fs::path& dir, int32_t jobs, const std::string& file) {
+    std::vector<std::string> objects;
+    std::vector<CompileJob> todo;
+    std::error_code ec;
+    for (const std::string& src : srcs) {
+        fs::path obj = objectBase(dir, src).replace_extension(".o");
+        objects.push_back(obj.string());
+        fs::create_directories(obj.parent_path(), ec);
+        if (upToDate(src, obj, c)) { say("  " + src + " is up to date"); }
+        else { todo.push_back({src, obj, cCompileLine(c, src, obj)}); }
+    }
+    runCompiles(todo, jobs, c.env, file);
     return objects;
 }
 
@@ -1483,14 +1499,16 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, const std::s
     }
     hook("pre_compilation");
     std::vector<std::string> objects = givenObjs;
+    const int32_t jobs = jobCount(jobsArg > 0 ? jobsArg : c.jobs);
     if (!cSrcs.empty()) {
-        std::vector<std::string> cObjs = compileC(c, cSrcs, dir, jobsArg > 0 ? jobsArg : c.jobs, file);
+        std::vector<std::string> cObjs = compileC(c, cSrcs, dir, jobs, file);
         objects.insert(objects.end(), cObjs.begin(), cObjs.end());
     }
     if (!aimlSrcs.empty()) {
         std::string aimlc = cSrcs.empty() ? c.compiler : compilerFromEnv();
         if (aimlc.empty()) { refuse(file + ": .aiml sources need $AIML (spec/68 F68-21)"); }
         fs::create_directories(aimlDir, ec);
+        std::vector<CompileJob> todo;
         for (const std::string& src : aimlSrcs) {
             fs::path obj = objectBase(aimlDir, src).replace_extension(wasm ? ".ll" : ".o");
             fs::create_directories(obj.parent_path(), ec);
@@ -1508,8 +1526,14 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, const std::s
             cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
             cmd.insert(cmd.end(), c.aimlDefines.begin(), c.aimlDefines.end());   // spec/72 F72-1
             if (!optimizeArg.empty()) { cmd.push_back(optimizeArg); }                // spec/70 F70-104
-            run(cmd, c.env, file + ": compiling " + src);
+            todo.push_back({src, obj, cmd});
         }
+        // F68-196: the sources compile at once; what is left of the jobs goes to their
+        // imports.  Together never more than `jobs`.
+        const int32_t atOnce = std::min<int32_t>(jobs, static_cast<int32_t>(todo.size()));
+        std::vector<std::string> env = c.env;
+        env.push_back("AIML_JOBS=" + std::to_string(jobs / atOnce));
+        runCompiles(todo, atOnce, env, file);
         // F68-83: the aiml directory was emptied, so every object in it is ours.
         // For wasm the compiler writes LLVM IR (.ll) — the module and its imports.
         const std::string objExt = wasm ? ".ll" : ".o";

@@ -13,6 +13,7 @@
 #include "src/core/build.h"
 #include "src/core/build_defines.h"
 #include "src/core/optimize.h"
+#include "src/core/import_jobs.h"
 #include <filesystem>
 
 
@@ -60,6 +61,11 @@ int main(int argc, char** argv) {
     uint64_t obfuscateSeed    = 0;
     int32_t      obfuscateDensity = 2;
     int32_t optimizeLevel = 0;   // spec/70 §12: -O0..-O3
+    // spec/68 F68-196: how many imports compile at once.  `aiml build` hands its share down
+    // in the environment, because an older compiler refuses an option it does not know.
+    const char* const jobsEnv = std::getenv("AIML_JOBS");
+    int32_t importJobs = jobsEnv != nullptr ? aiml::jobsFromText(jobsEnv) : 1;
+    if (importJobs < 1) { importJobs = 1; }
     std::string reportFilter;
     std::string targetTriple;
     std::string assetRoots;  // raw comma-separated string, parsed in compile()
@@ -130,6 +136,12 @@ int main(int argc, char** argv) {
         } else if (arg == "--obfuscate-density" && i + 1 < argc) {
             std::string d = argv[++i];
             obfuscateDensity = (d == "low") ? 1 : (d == "high") ? 3 : 2;  // default medium
+        } else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {
+            ++i; importJobs = aiml::jobsFromText(argv[i]);
+            if (importJobs < 1) {
+                std::cerr << "-j wants a number of jobs from 1 on, not '" << argv[i] << "'" << std::endl;
+                return 1;
+            }
         } else if (arg.rfind("-O", 0) == 0) {
             // spec/70 F70-100: -O0 (default) … -O3, the last one wins.
             optimizeLevel = aiml::optimizeLevelFromArg(arg);
@@ -158,8 +170,9 @@ int main(int argc, char** argv) {
                      "       aiml <input.aiml> --check | --parse-only | --phase-times | --no-cache   (spec/70 §11.3)\n"
                      "       aiml <input.aiml> --define <name>=<JSON value> ...   (spec/72)\n"
                      "       aiml <input.aiml> -O0 | -O1 | -O2 | -O3   (optimize the generated code; default -O0, spec/70 §12)\n"
+                     "       aiml <input.aiml> -o <output> -j <n>   (compile n imports at once; spec/68 F68-196)\n"
                      "       aiml venv create <dir> [--runtime <libaiml.so>]\n"
-                     "       aiml build [-c <config.json>]... [--all] [-O<0..3>]" << std::endl;
+                     "       aiml build [-c <config.json>]... [--all] [-j <n>] [-O<0..3>]" << std::endl;
         return 1;
     }
 
@@ -346,6 +359,7 @@ int main(int argc, char** argv) {
     bool isLL = outputFile.length() >= 3 && outputFile.substr(outputFile.length() - 3) == ".ll";
     bool isObj = outputFile.length() >= 2 && outputFile.substr(outputFile.length() - 2) == ".o";
     bool isExe = !isLL && !isObj;
+    compiler.importJobs = importJobs;
 
     if (isLL) {
         LOG_DEBUG("Standard IR Compilation Mode");
