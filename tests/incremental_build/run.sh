@@ -126,5 +126,37 @@ echo "same result as a clean build:"
 build --clean
 check  "every object"                                '[ $rc = 0 ] && [ "$made" = "a b" ] && ( cd out/inc; for o in *.o; do cksum "$o"; done ) | cmp - "$WORK/sums"'
 
+echo "as exodus (F68-112, F68-199):"
+cp a.aiml keep_a; cp b.aiml keep_b
+echo '- nope: [' > a.aiml; unit top_b 50 "lib/other.aiml" > b.aiml
+build -j 1
+check  "a failure does not stop the other compile"   '[ $rc = 1 ] && [ "$made" = "a b" ] && [ -f out/inc/b.o ]'
+echo '- nope: [' > b.aiml
+build -j 1
+check  "every failed source is named"                'grep -q "compiling a.aiml failed" "$WORK/log" && grep -q "compiling b.aiml failed" "$WORK/log"'
+cp keep_a a.aiml; cp keep_b b.aiml
+printf '#!/bin/sh\necho "$AIML_JOBS" > "%s/jobs"\nexec "%s" "$@"\n' "$WORK" "$AIML" > "$WORK/tell"; chmod +x "$WORK/tell"
+Q="$WORK/all"; mkdir "$Q"; cd "$Q"
+unit one 1 > good.aiml; echo '- nope: [' > broken.aiml
+part() {  # part <file> <name> <source> <dependencies>
+  cat > "$1.json" <<EOT
+{ "\$schema": "exodus.project.config-1.0", "name": "$2", "version": "1.0", "output_type": "static_lib",
+  "sources": ["$3.aiml"], "dependencies": [$4], "compiler": { "name": "$WORK/tell" }, "linker": { "name": "ar" } }
+EOT
+}
+order() { grep -oE '^building .*json' "$WORK/log" | sed 's/building //; s/.json//' | tr '\n' ' '; }
+part a app good '{ "name": "mid" }, { "name": "elsewhere" }'; part b mid good '{ "name": "base" }'
+part c base good ''; part d alone good ''
+build --all
+check  "--all: dependencies first"                   '[ $rc = 0 ] && [ "$(order)" = "c d b a " ]'
+check  "without -j and jobs: four"                   '[ "$(cat "$WORK/jobs")" = 4 ]'
+part c base broken ''
+build --all
+check  "--all: a failure, the others are built"      '[ $rc = 1 ] && [ "$(order)" = "c d b a " ] && grep -q "1 of 4 failed: c.json" "$WORK/log"'
+part c base good '{ "name": "app" }'
+build --all
+check  "--all: a circle is refused"                  '[ $rc = 1 ] && [ -z "$(order)" ] && grep -q circle "$WORK/log"'
+cd "$P"
+
 if [ "$fail" -eq 0 ]; then echo "incremental_build: PASS"; else echo "incremental_build: FAIL"; fi
 exit "$fail"

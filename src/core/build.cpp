@@ -404,6 +404,7 @@ struct Config {
     std::string name;
     std::string outputType;
     std::vector<Pin> pins;
+    std::vector<std::string> dependencies;   // names; `--all` builds by them (F68-199)
     std::vector<std::string> sources;
     std::vector<std::string> linkerFlags;
     std::vector<std::string> libraries;
@@ -774,7 +775,7 @@ Config load(const std::string& file, bool building = false) {
         try { c.jobs = jobsNode.as<int>(); } catch (const std::exception&) {}
     }
     // F68-114: the pins.  compiler.version for the compiler, version of a dependency for
-    // a neighbour; the rest of `dependencies` is not the build's.  A key that is absent
+    // a neighbour; of the rest only the names count, for the order of --all.  A key that is absent
     // or explicitly null is no pin (F68-115): exodus writes compiler.version: null when
     // the compiler is unpinned, and yaml-cpp reports that null node as defined.
     if (comp) {
@@ -786,6 +787,7 @@ Config load(const std::string& file, bool building = false) {
     const YAML::Node depsNode = d["dependencies"];
     if (depsNode && depsNode.IsSequence()) {
         for (const auto& dep : depsNode) {
+            if (dep.IsMap() && !scalar(dep["name"]).empty()) { c.dependencies.push_back(scalar(dep["name"])); }
             if (!dep.IsMap() || !dep["version"] || dep["version"].IsNull()) { continue; }
             std::string dn = scalar(dep["name"]);
             if (dn.empty()) { refuse(file + ": a dependency with a version pin has no \"name\""); }
@@ -1337,31 +1339,19 @@ struct CompileJob {
     std::vector<std::string> cmd;
 };
 
-// `-j`, else the configuration's `jobs`, else one per processor (F68-112).
-int32_t jobCount(int32_t jobs) {
-    return jobs > 0 ? jobs : static_cast<int32_t>(std::max(1U, std::thread::hardware_concurrency()));
-}
+constexpr int32_t kDefaultJobs = 4;   // as exodus: without `-j` and `jobs` (F68-112)
 
-// Runs the compiles, `jobs` at a time, each in a process of its own.  The first failure
-// lets the running ones finish and is named.
+// Runs the compiles, `jobs` at a time, each in a process of its own.  As in exodus a failure
+// stops none of the others; afterwards every failed source is named and the build ends.
 void runCompiles(const std::vector<CompileJob>& todo, int32_t jobs, const std::vector<std::string>& env,
                  const std::string& file) {
     std::atomic<size_t> next{0};
-    std::atomic<bool> failed{false};
-    const CompileJob* failedJob = nullptr;
-    int32_t failedRc = 0;
-    std::mutex failMutex;
+    std::vector<int32_t> results(todo.size(), 0);   // each worker writes only its own entries
     auto worker = [&]() {
-        for (;;) {
-            if (failed) { return; }
-            size_t i = next++;
-            if (i >= todo.size()) { return; }
+        for (size_t i = next++; i < todo.size(); i = next++) {
             say(show(todo[i].cmd));
-            int32_t rc = spawnWait(todo[i].cmd, env, "", false);
-            if (rc != 0) {
-                std::lock_guard<std::mutex> lock(failMutex);
-                if (!failed) { failedJob = &todo[i]; failedRc = rc; }
-                failed = true;
+            results[i] = spawnWait(todo[i].cmd, env, "", false);
+            if (results[i] != 0) {
                 std::error_code ec;
                 fs::remove(todo[i].obj, ec);   // a half-written object is not up to date
             }
@@ -1371,11 +1361,15 @@ void runCompiles(const std::vector<CompileJob>& todo, int32_t jobs, const std::v
     const int32_t workers = std::min<int32_t>(jobs, static_cast<int32_t>(todo.size()));
     for (int32_t i = 0; i < workers; ++i) { pool.emplace_back(worker); }
     for (auto& th : pool) { th.join(); }
-    if (failedJob != nullptr) {
-        const std::string what = file + ": compiling " + failedJob->src;
-        if (failedRc == 127) { refuse(what + ": '" + failedJob->cmd[0] + "' could not be run (not on PATH?)"); }
-        refuse(what + " failed (exit " + std::to_string(failedRc) + ")");
+    std::string failures;
+    for (size_t i = 0; i < todo.size(); ++i) {
+        if (results[i] == 0) { continue; }
+        if (!failures.empty()) { failures += "\naiml build: "; }
+        failures += file + ": compiling " + todo[i].src;
+        if (results[i] == 127) { failures += ": '" + todo[i].cmd[0] + "' could not be run (not on PATH?)"; }
+        else { failures += " failed (exit " + std::to_string(results[i]) + ")"; }
     }
+    if (!failures.empty()) { refuse(failures); }
 }
 
 // Compile what is not up to date; the objects of all sources, in their order.
@@ -1762,7 +1756,7 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
     }
     hook("pre_compilation");
     std::vector<std::string> objects = givenObjs;
-    const int32_t jobs = jobCount(jobsArg > 0 ? jobsArg : c.jobs);
+    const int32_t jobs = jobsArg > 0 ? jobsArg : (c.jobs > 0 ? c.jobs : kDefaultJobs);
     if (!cSrcs.empty()) {
         std::vector<std::string> cObjs = compileC(c, cSrcs, dir, jobs, file);
         objects.insert(objects.end(), cObjs.begin(), cObjs.end());
@@ -2063,6 +2057,38 @@ bool packageInputs(const std::string& config, std::string& licenseFile, std::vec
     return true;
 }
 
+// F68-199: the configurations of `--all`, what one depends on before it; otherwise the order
+// given.  `byName` is project name → file.  Empty when the dependencies form a circle.
+static std::vector<std::string> dependencyOrder(const std::vector<std::string>& files,
+                                                const std::map<std::string, std::string>& byName,
+                                                const std::map<std::string, std::vector<std::string>>& dependencies) {
+    std::map<std::string, int32_t> open;                       // dependencies not built yet
+    std::map<std::string, std::vector<std::string>> dependents;
+    for (const std::string& file : files) {
+        open[file] = 0;
+    }
+    for (const std::string& file : files) {
+        for (const std::string& name : dependencies.at(file)) {
+            const auto it = byName.find(name);
+            if (it == byName.end() || it->second == file) { continue; }   // not built here
+            ++open[file];
+            dependents[it->second].push_back(file);
+        }
+    }
+    std::vector<std::string> order;
+    for (const std::string& file : files) {
+        if (open[file] == 0) { order.push_back(file); }
+    }
+    for (size_t i = 0; i < order.size(); ++i) {
+        const std::string done = order[i];
+        for (const std::string& file : dependents[done]) {
+            if (--open[file] == 0) { order.push_back(file); }
+        }
+    }
+    if (order.size() != files.size()) { order.clear(); }
+    return order;
+}
+
 int32_t command(int32_t argc, char** argv) {
     std::vector<std::string> configs;
     bool all = false;
@@ -2111,11 +2137,14 @@ int32_t command(int32_t argc, char** argv) {
     if (configs.empty()) { configs.push_back("exodus.json"); }
     {   // F68-137: one name, one build — checked before anything is built.
         std::map<std::string, std::string> byName;
+        std::map<std::string, std::vector<std::string>> dependencies;
         for (const std::string& file : configs) {
             std::error_code ec;
             if (!fs::is_regular_file(file, ec)) { continue; }   // reported below
             try {
-                const std::string name = load(file).name;
+                const Config c = load(file);
+                const std::string name = c.name;
+                dependencies[file] = c.dependencies;
                 auto [it, fresh] = byName.emplace(name, file);
                 if (!fresh) {
                     std::cerr << "aiml build: " << it->second << " and " << file << " are both named '"
@@ -2125,6 +2154,14 @@ int32_t command(int32_t argc, char** argv) {
                 }
             } catch (const Failure& f) {
                 std::cerr << "aiml build: " << f.what << std::endl;
+                return 1;
+            }
+        }
+        if (all) {
+            configs = dependencyOrder(configs, byName, dependencies);
+            if (configs.empty()) {
+                std::cerr << "aiml build: --all: the dependencies of the configurations form a circle "
+                             "(spec/68 F68-199)" << std::endl;
                 return 1;
             }
         }
@@ -2156,6 +2193,7 @@ int32_t command(int32_t argc, char** argv) {
         }
         return 0;
     }
+    std::vector<std::string> failing;
     for (const std::string& file : configs) {
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) {
@@ -2166,8 +2204,15 @@ int32_t command(int32_t argc, char** argv) {
             buildOne(file, jobs, strip, clean, optimizeArg);
         } catch (const Failure& f) {
             std::cerr << "aiml build: " << f.what << std::endl;
-            return 1;
+            if (!all) { return 1; }
+            failing.push_back(file);                           // F68-199: the others are built
         }
+    }
+    if (!failing.empty()) {
+        std::cerr << "aiml build: --all: " << failing.size() << " of " << configs.size() << " failed:";
+        for (const std::string& file : failing) { std::cerr << " " << file; }
+        std::cerr << std::endl;
+        return 1;
     }
     // spec/75 F75-3: after every build has succeeded, run each configuration's
     // entrypoint on request; the first non-zero exit code is ours (F75-4).

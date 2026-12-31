@@ -497,7 +497,7 @@ aiml build [-c <config.json>]… [--all]
   (`"$schema": "exodus.project.config-1.0"`) is read as it is, so cosmos, kontor and ufo keep
   their files and their names.  Without `-c` the file is `./exodus.json`; `-c` may be given more
   than once and builds in that order; `--all` builds every `*.json` in the working directory that
-  carries that `$schema`, sorted by file name.  Every path in it is relative to the **working
+  carries that `$schema`, in the order of F68-199.  Every path in it is relative to the **working
   directory** (exodus' `source_root: "."`), also for a file in a subdirectory
   (cosmos `runtime/exodus-rt.json`).
 - **F68-81** **What is read**: `name`, `output_type` (`executable`, `shared_lib`, `static_lib`,
@@ -518,7 +518,8 @@ aiml build [-c <config.json>]… [--all]
   the command line, `aiml build -O<n>` (spec/70 F70-104).  `jobs` and `-j <n>` set how many compiles run at once (F68-112).  Every other
   field (`misra_*`, `clang_*`, `architecture`, `src_pattern_for_headers`, …) is read by no build
   step and ignored.  `compiler.version` and the `version` of each `dependencies` entry are read as
-  pins (§7.5, F68-114); the rest of `dependencies` is not used by the build.
+  pins (§7.5, F68-114), its `name` orders `--all` (F68-199); the rest of `dependencies` is not used by
+  the build.
 - **F68-82** **What is refused, by name** (revised 2026-11-26): `conan_packages` that are not
   empty, a hook that is no `.aiml` file (F68-87), and a source that is neither `.aiml`, `.o`, nor
   C/C++ (`.c`, `.cc`, `.cpp`, `.cxx`).  A build that silently skipped them would build something
@@ -703,13 +704,13 @@ the build does itself, before anything is compiled — in the user's own cache, 
   directory.  An object of a C/C++ source is compiled again when it is missing, or older than its source, than the
   configuration file, than the compiler (when `compiler.name` is a path), or than a file its
   `.d` names, or when a file the `.d` names is gone; otherwise one line says it is up to date.
-  `-j <n>` (or `jobs`; default: the number of processors) compiles run at once.  The first
-  failure lets the running compiles finish, links nothing and ends the build naming the source.
+  `-j <n>` (or `jobs`; default 4, as exodus) compiles run at once.  A failure stops none of the
+  other compiles; then nothing is linked and the build ends naming every source that failed.
   The same jobs compile the `.aiml` sources (F68-196).  The link takes the sources' objects in
   source order, then the objects of `.aiml` sources (F68-83).
 - **F68-196** **`.aiml` compiles in parallel**, as exodus starts them: the `.aiml` sources of a
   configuration compile at once, each by a compiler process of its own, `-j <n>` (or `jobs`;
-  default: the number of processors) at a time.  A program is usually ONE source with many
+  default 4) at a time.  A program is usually ONE source with many
   imports, so the jobs reach the imports too: `aiml <file> -o <output> -j <n>` compiles the
   imports of the file `n` at a time, each in a forked process, then the file itself.
   `aiml build` divides its jobs between the sources (`jobs / sources`, at least one each) and
@@ -744,8 +745,12 @@ the build does itself, before anything is compiled — in the user's own cache, 
   a time; a source is compiled again, with all its imports, when anything it depends on is newer.
   Beyond it: imports use free jobs (F68-196), a file that is older than before counts too, objects
   nobody needs are removed instead of left out of the link with a warning.
-  Different: without `-j` and `jobs` there are as many jobs as processors (exodus: 4), and after a
-  failure no further compile starts (exodus finishes all of them).
+- **F68-199** **`--all` builds by dependencies**, as exodus: a configuration comes after the ones
+  whose `name` its `dependencies` list; otherwise the order is that of the file names.  Names no
+  configuration here has are ignored, a circle is an error before anything is built.  A
+  configuration that fails does not keep the others from being built; at the end the failed ones
+  are named and the exit code is 1.  `-c` given several times keeps its order and ends with the
+  first failure.
 - **F68-113** **`output_type: static_lib`** is `<linker> rcs <output> <objects>` with `linker.name`
   (default `ar`; `emar` for wasm32 objects).  The archive is removed first, so a source that left
   the configuration leaves no member behind.  No flags, libraries or rpath — an archive links
