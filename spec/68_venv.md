@@ -513,7 +513,8 @@ aiml build [-c <config.json>]… [--all]
   sources also `compiler.flags`, `compiler.lang_standard`, `optimization`, `debug`, `warnings` and
   `werror` (F68-111).  For an `.aiml` source exodus passed none of these on, so they do not reach
   the aiml compiler — except `defines`, which since 2026-11-29 reach every `.aiml` compile as
-  `--define <name>=<JSON value>` (spec/72 F72-1).  `jobs` and `-j <n>` set how many compiles run at once (F68-112).  Every other
+  `--define <name>=<JSON value>` (spec/72 F72-1); the optimization level of `.aiml` code comes from
+  the command line, `aiml build -O<n>` (spec/70 F70-104).  `jobs` and `-j <n>` set how many compiles run at once (F68-112).  Every other
   field (`misra_*`, `clang_*`, `architecture`, `src_pattern_for_headers`, …) is read by no build
   step and ignored.  `compiler.version` and the `version` of each `dependencies` entry are read as
   pins (§7.5, F68-114); the rest of `dependencies` is not used by the build.

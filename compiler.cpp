@@ -9,6 +9,7 @@
 #include "src/core/pipeline_expand.h"
 #include "src/core/build_defines.h"
 #include "src/core/obfuscate.h"
+#include "src/core/optimize.h"
 #include "exec_impl.h"
 #include "src/core/builtin_registry.h"
 #include "src/core/asset_scanner.h"
@@ -498,6 +499,24 @@ void loadHostSymbols() {
     if (llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr, &dlErr)) {
         LOG_ERROR("JIT: the symbols of the running process could not be loaded: " + dlErr);
     }
+}
+
+// spec/70 §12: the target machine the `-O<n>` pipeline takes its cost model from —
+// the same CPU, features and relocation model as every other output of aiml.
+// Null (and an error) when the target is unknown.
+std::unique_ptr<llvm::TargetMachine> outputTargetMachine(const std::string& triple, int32_t level) {
+    std::string err;
+    std::unique_ptr<llvm::TargetMachine> tm;
+    const auto* const target = llvm::TargetRegistry::lookupTarget(aiml_llvm::triple(triple), err);
+    if (target == nullptr) {
+        LOG_ERROR("Target not found: " + err);
+    } else {
+        const llvm::TargetOptions opt;
+        tm.reset(target->createTargetMachine(aiml_llvm::triple(triple), "generic", "", opt,
+                                             std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_),
+                                             std::nullopt, aiml::codeGenLevel(level)));
+    }
+    return tm;
 }
 }  // namespace
 
@@ -2549,6 +2568,27 @@ void AIMLCompiler::setTargetTriple(const std::string& triple) {
     }
 }
 
+// spec/70 §12.  An aiml function keeps its name in the module, so a program's own
+// `pow(f64, f64)` looks like the C library's to LLVM, which would then fold
+// pow(2.0, 5.0) to 32 whatever the body says.  `nobuiltin` takes that reading away:
+// from the functions defined here and from those only declared here (imports).
+void AIMLCompiler::optimizeForOutput(llvm::TargetMachine* tm) {
+    if (optimizeLevel > 0) {
+        const float64_t started = phaseNowMs();
+        for (auto& F : *module_) {
+            if (!F.isDeclaration() && !F.hasLocalLinkage()) { F.addFnAttr(llvm::Attribute::NoBuiltin); }
+        }
+        const CompilerContext* const ctx = static_cast<const CompilerContext*>(compiler_ctx_);
+        if (ctx != nullptr) {
+            for (const auto& kv : ctx->functions) {
+                if (kv.second.func != nullptr) { kv.second.func->addFnAttr(llvm::Attribute::NoBuiltin); }
+            }
+        }
+        aiml::optimizeModule(*module_, tm, optimizeLevel);
+        phaseEmitMs += phaseNowMs() - started;
+    }
+}
+
 void AIMLCompiler::setAssetRoots(const std::string& commaList) {
     assetRootsStr = commaList;
 }
@@ -2590,6 +2630,13 @@ void AIMLCompiler::saveModule(const std::string& outputFilename) {
             LOG_ERROR("saveModule: refusing to write invalid IR to " + outputFilename);
             return;
         }
+    }
+    if (optimizeLevel > 0) {
+        const std::unique_ptr<llvm::TargetMachine> tm =
+            outputTargetMachine(targetTripleStr.empty() ? llvm::sys::getDefaultTargetTriple() : targetTripleStr,
+                                optimizeLevel);
+        if (!tm) { return; }
+        optimizeForOutput(tm.get());
     }
     std::error_code EC;
     llvm::raw_fd_ostream dest(outputFilename, EC, llvm::sys::fs::OF_None);
@@ -2643,7 +2690,8 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
     llvm::TargetOptions opt;
     // Set Relocation Model to PIC (Position Independent Code)
     auto rm = std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_);
-    auto targetMachine = target->createTargetMachine(aiml_llvm::triple(targetTriple), cpu, features, opt, rm);
+    auto targetMachine = target->createTargetMachine(aiml_llvm::triple(targetTriple), cpu, features, opt, rm,
+                                                     std::nullopt, aiml::codeGenLevel(optimizeLevel));
 
     module_->setDataLayout(targetMachine->createDataLayout());
 
@@ -2691,6 +2739,7 @@ void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::s
         }
     }
 
+    optimizeForOutput(targetMachine);
     const float64_t phaseObjStart = phaseNowMs();
     static_cast<void>(pass.run(*module_));
     phaseEmitMs += phaseNowMs() - phaseObjStart;
@@ -3980,8 +4029,16 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     // Set Target Triple
     module_->setTargetTriple(aiml_llvm::triple(llvm::sys::getDefaultTargetTriple()));
 
+    if (optimizeLevel > 0) {   // spec/70 §12
+        const std::unique_ptr<llvm::TargetMachine> tm =
+            outputTargetMachine(llvm::sys::getDefaultTargetTriple(), optimizeLevel);
+        if (!tm) { return 1; }
+        optimizeForOutput(tm.get());
+    }
+
     LOG_DEBUG("Creating EngineBuilder...");
     llvm::EngineBuilder builder(std::move(module_));
+    static_cast<void>(builder.setOptLevel(aiml::codeGenLevel(optimizeLevel)));
     static_cast<void>(builder.setErrorStr(&errStr));
     static_cast<void>(builder.setEngineKind(llvm::EngineKind::JIT));
     
@@ -4265,6 +4322,8 @@ std::string AIMLCompiler::computeImportCacheKey(const std::string& sourcePath,
     keyText << "library_mode=" << (libMode ? 1 : 0) << "\n";
     // spec/72 F72-9: two variants never share an object.
     keyText << "defines=" << aiml::definesKey() << "\n";
+    // spec/70 F70-103: nor do two optimization levels.
+    keyText << "optimize=" << optimizeLevel << "\n";
     // spec/29_2 §12: no key without the compiler's revision — an empty
     // key makes checkCache() fail and thereby switches the cache off.
     const std::string comp_rev = compilerBinaryRev(compilerPath);
@@ -4371,6 +4430,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     subCompiler.compiledKeys = this->compiledKeys;   // share guard within run
     subCompiler.parsedPathsShared = this->parsedPathsShared;   // share parser dedup within run
     subCompiler.emitImportsAsLL = this->emitImportsAsLL;
+    subCompiler.optimizeLevel = this->optimizeLevel;   // spec/70 F70-101
     subCompiler.reportPrefabsMode = this->reportPrefabsMode;
     if (!this->targetTripleStr.empty()) {
         subCompiler.setTargetTriple(this->targetTripleStr);

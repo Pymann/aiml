@@ -3,6 +3,7 @@
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "../sys/ascii_ctype.h"  // ASCII character classes (OC-0372)
 #include "venv.h"
+#include "optimize.h"
 
 #include <array>
 #include <fcntl.h>
@@ -1424,7 +1425,7 @@ void runSchemaGen(const Config& c, const fs::path& dir, const fs::path& output,
     run({aimlc, gen}, env, file + ": the schema→model generator (schemed_model)");
 }
 
-void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
+void buildOne(const std::string& file, int32_t jobsArg, bool strip, const std::string& optimizeArg) {
     say("building " + file);
     Config c = load(file, true);
     checkPins(c);                                               // §7.5: warn at once, build on
@@ -1506,6 +1507,7 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip) {
             }
             cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
             cmd.insert(cmd.end(), c.aimlDefines.begin(), c.aimlDefines.end());   // spec/72 F72-1
+            if (!optimizeArg.empty()) { cmd.push_back(optimizeArg); }                // spec/70 F70-104
             run(cmd, c.env, file + ": compiling " + src);
         }
         // F68-83: the aiml directory was emptied, so every object in it is ours.
@@ -1612,7 +1614,7 @@ bool isProjectFile(const fs::path& file) {
 }
 
 int32_t usage() {
-    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [--strip] [--run [-- args...]]   (spec/68 §7, spec/75)" << std::endl;
+    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [-O<0..3>] [--strip] [--run [-- args...]]   (spec/68 §7, spec/75)" << std::endl;
     std::cerr << "       aiml build gen-hooks [-c <config.json>]...   run the schema→model generator only (spec/77)" << std::endl;
     return 1;
 }
@@ -1716,6 +1718,7 @@ int32_t command(int32_t argc, char** argv) {
     std::vector<std::string> configs;
     bool all = false;
     bool strip = false;
+    std::string optimizeArg;   // spec/70 F70-104: -O<n> for every .aiml compile
     bool run = false;
     std::vector<std::string> fwd;   // spec/75 F75-4: args after `--`, forwarded to the entrypoint
     int32_t jobs = 0;
@@ -1729,6 +1732,7 @@ int32_t command(int32_t argc, char** argv) {
         if ((arg == "-c" || arg == "--config") && i + 1 < argc) { ++i; configs.push_back(argv[i]); }
         else if (arg == "--all") { all = true; }
         else if (arg == "--strip") { strip = true; }                         // F68-152
+        else if (optimizeLevelFromArg(arg) >= 0) { optimizeArg = arg; }         // spec/70 F70-104
         else if (arg == "--run") { run = true; }                             // spec/75 F75-3
         else if (arg == "--") { for (int32_t k = i + 1; k < argc; ++k) { fwd.push_back(argv[k]); } break; }
         else if ((arg == "-j" || arg == "--jobs") && i + 1 < argc) {   // F68-112
@@ -1808,7 +1812,7 @@ int32_t command(int32_t argc, char** argv) {
             return 1;
         }
         try {
-            buildOne(file, jobs, strip);
+            buildOne(file, jobs, strip, optimizeArg);
         } catch (const Failure& f) {
             std::cerr << "aiml build: " << f.what << std::endl;
             return 1;

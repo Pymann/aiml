@@ -256,6 +256,7 @@ Module-level globals are linted: state belongs to a class or a class group.
 
 ```bash
 out/aiml/aiml prog.aiml -o prog.o          # object file + prog.o.deps
+out/aiml/aiml prog.aiml -O2 -o prog.o      # the same, optimized (-O0 … -O3)
 out/aiml/aiml prog.aiml --check            # compile only, no run
 out/aiml/aiml prog.aiml -- arg1 arg2       # pass argv to the program
 ```

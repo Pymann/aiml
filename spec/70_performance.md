@@ -39,7 +39,7 @@ the implementation on 2026-11-16:
 | --- | --- |
 | JIT | MCJIT via `llvm::EngineBuilder` (`compiler.cpp`), **no explicit optimization level** — MCJIT's default applies |
 | AOT | `createTargetMachine(triple, cpu, features, TargetOptions, PIC)` + `addPassesToEmitFile` through a `legacy::PassManager`, **no explicit codegen level** |
-| **IR optimization** | **none.** The only pass manager in the project exists to emit the object file. No `PassBuilder`, no mem2reg/SROA, no inliner, no GVN — both batteries consume the frontend's IR exactly as emitted |
+| **IR optimization** | **none by default**; since 2026-12-31 `-O1` … `-O3` run LLVM's pipeline (§12). Without the option: the only pass manager in the project exists to emit the object file. No `PassBuilder`, no mem2reg/SROA, no inliner, no GVN — both batteries consume the frontend's IR exactly as emitted |
 | Compiler binary | `exodus.json` sets `optimization: "0"`, `debug: true` — the compiler itself is an unoptimized build |
 | Clock | `time.now` (epoch ms) and `time.mono_ms` (monotonic ms). **Millisecond resolution only** |
 | Memory | `sys.mem_usage`, `sys.mem_diff`, `sys.mem_limit` |
@@ -424,12 +424,58 @@ and it carries `link_ms` separately — absent under `--no-link`.
 time including process spawn). It is not a substitute for `--phase-times`: the
 first says which file costs, the second says which phase costs.
 
+## 12. `-O<n>` — optimizing the generated code (2026-12-31)
+
+```bash
+aiml prog.aiml -O2 -o prog.o     # an object file, also for the imports
+aiml prog.aiml -O2               # a JIT run
+aiml build -O2                   # every .aiml compile of the build
+```
+
+**F70-100 The option.** `-O0`, `-O1`, `-O2` or `-O3` on the compiler's command
+line; the last one wins, anything else (`-O`, `-O4`, `-Os`) is an error. The
+default is `-O0`: no IR pipeline runs, and the output is byte for byte that of a
+run without the option.
+
+**F70-101 What it does.** Levels 1 to 3 run LLVM's standard per-module pipeline
+of that level over the finished, verified module before it is written or handed
+to the JIT, with the cost model of the target, and set the code generator's
+effort accordingly (level 0 keeps LLVM's default, as before). It holds for the
+file and all its imports, for `.o`, executables, `.ll` and a JIT run. Each module
+is optimized on its own: no inlining across files, and `libaiml` stays as it was
+built. Code a running program compiles itself (`sys.code_from`, bundles, hot
+reload) is not optimized.
+
+**F70-102 No result changes.** A program prints and returns the same at every
+level. What may change is what the language does not promise: run time, code size,
+stack depth, and what a debugger shows.
+
+**F70-103 Caching.** The level is part of the key of the import cache: two levels
+never share an object.
+
+**F70-104 `aiml build -O<n>`** hands the level to every `.aiml` compile of all
+configurations of that call. C and C++ sources keep `optimization` of their
+configuration (spec/68 F68-111), which in turn still does not reach the aiml
+compiler (F68-81). The objects of `.aiml` sources are written anew in every build
+(F68-83), so a switch of the level leaves nothing old behind.
+
+**F70-105 Names of the C library.** An aiml function keeps its name in the module.
+A program's own `pow(f64, f64)` would therefore look like the C library's to LLVM,
+which would compute `pow(2.0, 5.0)` as 32 whatever the body says. Functions of the
+program and of its imports are marked `nobuiltin` before the pipeline runs.
+
+**F70-106 With `--obfuscate`** (spec/73) the program still behaves the same, but the
+optimizer removes part of the decoy blocks (measured on `tests/obfuscate`, density
+`medium`: 10 blocks at `-O0`, 5 at `-O2`). Who needs the full obfuscation builds
+without `-O`.
+
+When something is written, the time of the pipeline counts as `emit_ms` (§11.2). Tests: `tests/optimize/run.sh`.
+
 ## 10. What the suite unlocks
 
-§2 records that **no IR optimization pipeline runs**. Every Group A number
+§2 records that **no IR optimization pipeline runs by default**. Every Group A number
 therefore measures the quality of the emitted IR plus the LLVM backend, not an
-optimizing compiler. Adding a mid-level pipeline (`PassBuilder` at a chosen
-`OptimizationLevel`) is very likely the single largest performance lever this
+optimizing compiler. The mid-level pipeline (§12, opt-in) is very likely the single largest performance lever this
 project has — and it is unmeasurable until this suite exists.
 
 That is the order of work: suite first, baselines recorded on the current

@@ -12,6 +12,7 @@
 #include "src/core/venv.h"
 #include "src/core/build.h"
 #include "src/core/build_defines.h"
+#include "src/core/optimize.h"
 #include <filesystem>
 
 
@@ -58,6 +59,7 @@ int main(int argc, char** argv) {
     int32_t      obfuscateLevel   = 0;
     uint64_t obfuscateSeed    = 0;
     int32_t      obfuscateDensity = 2;
+    int32_t optimizeLevel = 0;   // spec/70 §12: -O0..-O3
     std::string reportFilter;
     std::string targetTriple;
     std::string assetRoots;  // raw comma-separated string, parsed in compile()
@@ -128,6 +130,13 @@ int main(int argc, char** argv) {
         } else if (arg == "--obfuscate-density" && i + 1 < argc) {
             std::string d = argv[++i];
             obfuscateDensity = (d == "low") ? 1 : (d == "high") ? 3 : 2;  // default medium
+        } else if (arg.rfind("-O", 0) == 0) {
+            // spec/70 F70-100: -O0 (default) … -O3, the last one wins.
+            optimizeLevel = aiml::optimizeLevelFromArg(arg);
+            if (optimizeLevel < 0) {
+                std::cerr << "-O wants a level from 0 to 3 (-O0 .. -O3), not '" << arg << "'" << std::endl;
+                return 1;
+            }
         } else if (arg.rfind("--asset-roots=", 0) == 0) {
             // Asset Registry (spec/22, backlog 2026-06-07): scan these roots
             // (dirs or single files) at compile-start, register stems by kind.
@@ -148,8 +157,9 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: aiml <input.aiml> [-o output.o|output.ll] [--log-level DEBUG|INFO|WARN|ERROR] [-r]\n"
                      "       aiml <input.aiml> --check | --parse-only | --phase-times | --no-cache   (spec/70 §11.3)\n"
                      "       aiml <input.aiml> --define <name>=<JSON value> ...   (spec/72)\n"
+                     "       aiml <input.aiml> -O0 | -O1 | -O2 | -O3   (optimize the generated code; default -O0, spec/70 §12)\n"
                      "       aiml venv create <dir> [--runtime <libaiml.so>]\n"
-                     "       aiml build [-c <config.json>]... [--all]" << std::endl;
+                     "       aiml build [-c <config.json>]... [--all] [-O<0..3>]" << std::endl;
         return 1;
     }
 
@@ -194,6 +204,7 @@ int main(int argc, char** argv) {
     if (noCacheFlag) { compiler.noCache = true; }
     // spec/73: obfuscation forces --no-cache off? no — it joins the cache key
     // (F73-30) via definesKey below; here we just hand the options to the compiler.
+    compiler.optimizeLevel    = optimizeLevel;
     compiler.obfuscateLevel   = obfuscateLevel;
     compiler.obfuscateSeed    = obfuscateSeed;
     compiler.obfuscateDensity = obfuscateDensity;
@@ -360,6 +371,9 @@ int main(int argc, char** argv) {
         // (e.g. emcc → WASM) since emcc needs a main() to produce a runnable.
         if (emitMain) {
             compiler.generateEntryPoint();
+            compiler.saveModule(outputFile);
+        } else if (optimizeLevel > 0) {
+            // compile() has written the module as generated; -O<n> replaces it.
             compiler.saveModule(outputFile);
         }
         // This writes file WITHOUT entry point wrapper (unless --emit-main).

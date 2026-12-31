@@ -31,6 +31,7 @@ namespace llvm {
     class Type;
     class AllocaInst;
     class ExecutionEngine;
+    class TargetMachine;
 }
 
 class AIMLCompiler {
@@ -204,6 +205,9 @@ public:
     int32_t      obfuscateLevel   = 0;
     uint64_t obfuscateSeed    = 0;
     int32_t      obfuscateDensity = 2;
+    // spec/70 §12: `-O<n>`, 0..3.  0 (default) runs no optimization pipeline, the
+    // object is the one aiml has always written.  Handed to the sub-compilers of imports.
+    int32_t optimizeLevel = 0;
     float64_t phaseParseMs = 0.0;    // stream parse AND AST build: one pass (§11.2)
     float64_t phaseReparseMs = 0.0;  // config load + sourceNode tree: the two additional parses
     float64_t phaseIrMs = 0.0;       // registerTypes / synthesize* / astCompiler.compile
@@ -226,6 +230,8 @@ public:
         = std::make_shared<std::unordered_set<std::string>>();
 
 private:
+    // spec/70 §12: runs the `-O<n>` pipeline on module_; no-op at level 0.
+    void optimizeForOutput(llvm::TargetMachine* tm);
     void generateIR(const YAML::Node& node);
     llvm::Function* getPrintfPrototype(llvm::Module& module, llvm::IRBuilderBase& builder);
 

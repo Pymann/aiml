@@ -137,6 +137,7 @@ only forces an unnecessary cold rebuild.
 ```bash
 out/aiml/aiml tests/test.aiml          # JIT-compile and run; exit code is the program's
 out/aiml/aiml prog.aiml -o prog.o      # AOT: emit an object file (+ prog.o.deps)
+out/aiml/aiml prog.aiml -O2 -o prog.o  # the same, optimized (-O0 … -O3, default -O0; spec/70 §12)
 ./run_all_tests.sh                     # the whole suite
 ./run_all_tests.sh --only lang         # only matching tests
 ./run_all_tests.sh --no-build          # skip the build step
