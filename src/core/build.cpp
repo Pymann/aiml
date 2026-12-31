@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -1394,6 +1395,182 @@ std::vector<std::string> compileC(const Config& c, const std::vector<std::string
     return objects;
 }
 
+// ── F68-197: .aiml sources that need no compile ───────────────────────────
+
+// What a file is, without reading it: "<size> <mtime> <path>", or "missing <path>".
+std::string fileState(const std::string& path) {
+    std::error_code ec;
+    const uintmax_t size = fs::file_size(path, ec);
+    if (ec) { return "missing " + path; }
+    const auto when = fs::last_write_time(path, ec).time_since_epoch();
+    if (ec) { return "missing " + path; }
+    return std::to_string(size) + " " +
+           std::to_string(std::chrono::duration_cast<std::chrono::nanoseconds>(when).count()) + " " + path;
+}
+
+// One .aiml source and what its last compile left: the record next to the object holds all
+// that went into it.  It is compared as a whole, so a difference in any part — an option, the
+// compiler, a file older than before — means compiling again.
+struct AimlUnit {
+    CompileJob job;
+    std::string context;                 // command, compiler, environment, assets
+    std::vector<std::string> objects;    // its own and those of its imports
+    std::vector<std::string> inputs;     // every file it was made from
+
+    std::string recordPath() const { return job.obj.string() + ".built"; }
+    std::string depPath() const { return fs::path(job.obj).replace_extension(".d").string(); }
+
+    std::string record() const {
+        std::string text = "aiml build record 1\n" + context;
+        for (const std::string& o : objects) { text += "object " + o + "\n"; }
+        for (const std::string& i : inputs) { text += "input " + fileState(i) + "\n"; }
+        return text;
+    }
+
+    // The files the record on disk names; "" and nothing when there is none.
+    std::string readRecord() {
+        std::ifstream in(recordPath(), std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        objects.clear();
+        inputs.clear();
+        std::stringstream lines(text);
+        std::string line;
+        while (std::getline(lines, line)) {
+            if (line.rfind("object ", 0) == 0) { objects.push_back(line.substr(7)); }
+            else if (line.rfind("input ", 0) == 0) {
+                // "input <size> <mtime> <path>" or "input missing <path>"
+                size_t at = line.find(' ', 6);
+                if (at != std::string::npos && line.compare(6, 8, "missing ") != 0) { at = line.find(' ', at + 1); }
+                if (at != std::string::npos) { inputs.push_back(line.substr(at + 1)); }
+            } else {
+                // The context.
+            }
+        }
+        return text;
+    }
+
+    bool upToDate() {
+        const std::string text = readRecord();
+        bool ret_val = !text.empty() && text == record();
+        for (const std::string& o : objects) {
+            std::error_code ec;
+            const uintmax_t size = fs::file_size(o, ec);
+            ret_val = ret_val && !ec && size > 0;
+        }
+        return ret_val;
+    }
+
+    std::set<std::string> files() const {
+        std::set<std::string> all(objects.begin(), objects.end());
+        all.insert({recordPath(), depPath()});
+        return all;
+    }
+};
+
+// Files an `@package` import is looked up in (spec/21 §3.1), whether they exist or not: a
+// table that appears changes what an import means.
+void addPackageTables(const std::string& importer, std::set<std::string>& tables) {
+    fs::path cur = fs::absolute(importer).parent_path();
+    while (true) {
+        tables.insert((cur / "aiml.packages.json").string());
+        if (cur == cur.parent_path()) { break; }
+        cur = cur.parent_path();
+    }
+}
+
+// After a compile that began at `began`: reads its `.d` file and writes the record.  No record
+// — and so a compile next time — when the result cannot be described: an import without its
+// object, or an input written since.
+void writeRecord(AimlUnit& u, const std::string& compiler, const std::string& packagesEnv,
+                 fs::file_time_type began) {
+    std::ifstream in(u.depPath(), std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (text.empty()) { return; }
+    if (text.back() == '\n') { text.pop_back(); }
+    std::error_code ec;
+    std::set<std::string> tables;
+    const std::string source = fs::absolute(u.job.src).string();
+    u.objects = {u.job.obj.string()};
+    u.inputs = {source};
+    addPackageTables(source, tables);
+    tables.insert((fs::current_path() / "aiml.packages.json").string());
+    if (!packagesEnv.empty()) { tables.insert(fs::absolute(packagesEnv).string()); }
+    const fs::path exe = fs::canonical(compiler, ec);
+    if (!ec) {
+        tables.insert((exe.parent_path().parent_path() / "lib" / "aiml" / "aiml.packages.json").string());
+    }
+    // The compiler writes one file per line ("<object>: <source> \\\n  <file> \\\n  …"), so a
+    // path may hold spaces.  The first entry is the source.
+    const std::string sep = " \\\n  ";
+    for (size_t at = text.find(sep); at != std::string::npos;) {
+        const size_t from = at + sep.size();
+        at = text.find(sep, from);
+        const std::string dep = text.substr(from, at == std::string::npos ? at : at - from);
+        u.inputs.push_back(dep);
+        std::string name;                // as resolveImport() names the object of an import
+        for (const char ch : dep) { name += aiml::ascii_isalnum(static_cast<unsigned char>(ch)) != 0 ? ch : '_'; }
+        const fs::path side = u.job.obj.parent_path() / (name + u.job.obj.extension().string());
+        const bool there = fs::is_regular_file(side, ec);
+        if (there) { u.objects.push_back(side.string()); }
+        if (fs::path(dep).extension() == ".aiml") {
+            if (!there) { return; }
+            addPackageTables(dep, tables);
+        }
+    }
+    u.inputs.insert(u.inputs.end(), tables.begin(), tables.end());
+    for (const std::string& i : u.inputs) {
+        const auto t = fs::last_write_time(i, ec);
+        if (!ec && t >= began) { return; }
+    }
+    std::ofstream(u.recordPath(), std::ios::binary | std::ios::trunc) << u.record();
+}
+
+// All that reaches the compile besides the files its `.d` names.
+std::string compileContext(const std::vector<std::string>& cmd, const std::vector<std::string>& env,
+                           const std::vector<std::string>& assetRoots) {
+    std::string text;
+    for (const std::string& a : cmd) { text += "arg " + a + "\n"; }
+    std::error_code ec;
+    const fs::path exe = fs::canonical(which(cmd[0]), ec);
+    text += "compiler " + fileState(ec ? cmd[0] : exe.string()) + "\n";
+    // The switches of the compiler are variables too (AIML_MEM_V3, AIML_TRACE, …).
+    std::map<std::string, std::string> vars;
+    auto add = [&vars](const std::string& kv) {
+        const size_t eq = kv.find('=');
+        const std::string name = kv.substr(0, eq);
+        if (eq == std::string::npos || name.rfind("AIML_", 0) != 0) { return; }
+        if (name != "AIML_JOBS" && name != "AIML_CACHE") { vars[name] = kv.substr(eq + 1); }
+    };
+    for (char** e = environ; e != nullptr && *e != nullptr; ++e) { add(*e); }
+    for (const std::string& kv : env) { add(kv); }
+    for (const auto& kv : vars) { text += "env " + kv.first + "=" + kv.second + "\n"; }
+    // Every asset, not only those a `.d` names: a new one can be the one a name now means.
+    std::set<std::string> assets;
+    for (const std::string& root : assetRoots) {
+        if (fs::is_directory(root, ec)) {
+            for (const auto& ent : fs::recursive_directory_iterator(root, ec)) {
+                if (ent.is_regular_file(ec)) { assets.insert(fileState(ent.path().string())); }
+            }
+        } else {
+            assets.insert(fileState(root));
+        }
+    }
+    for (const std::string& a : assets) { text += "asset " + a + "\n"; }
+    return text;
+}
+
+// Empties a directory but for `keep`.
+void clearExcept(const fs::path& dir, const std::set<std::string>& keep) {
+    std::error_code ec;
+    std::vector<fs::path> all;
+    for (const auto& ent : fs::recursive_directory_iterator(dir, ec)) { all.push_back(ent.path()); }
+    // Contents before their directory; one that still holds something stays.
+    std::sort(all.rbegin(), all.rend());
+    for (const fs::path& p : all) {
+        if (keep.count(p.string()) == 0) { fs::remove(p, ec); }
+    }
+}
+
 // spec/77: locate the bundled schema→model generator. $AIML_SCHEMAGEN wins; otherwise
 // candidates relative to the running compiler (/proc/self/exe): the installed layout
 // (<bin>/../lib/hooks), the release tarball / venv (<bin>/../lib/aiml-builtin/hooks) and the
@@ -1441,7 +1618,7 @@ void runSchemaGen(const Config& c, const fs::path& dir, const fs::path& output,
     run({aimlc, gen}, env, file + ": the schema→model generator (schemed_model)");
 }
 
-void buildOne(const std::string& file, int32_t jobsArg, bool strip, const std::string& optimizeArg) {
+void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, const std::string& optimizeArg) {
     say("building " + file);
     Config c = load(file, true);
     checkPins(c);                                               // §7.5: warn at once, build on
@@ -1460,14 +1637,27 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, const std::s
         else { aimlSrcs.push_back(src); }
     }
     // F68-83/112: a pure aiml build empties its directory; with C/C++ sources the
-    // directory stays (incremental), and the aiml objects get an emptied one of their own.
+    // directory stays (incremental), and the aiml objects get one of their own.
+    // F68-197: what the last build recorded of the sources stays until the hooks have run.
+    const bool wasm = c.outputType == "wasm";
     fs::path aimlDir = cSrcs.empty() ? dir : dir / "aiml";
-    if (cSrcs.empty()) { fs::remove_all(dir, ec); }
-    else { fs::remove_all(aimlDir, ec); }
+    if (clean) { fs::remove_all(dir, ec); }
+    std::vector<AimlUnit> units;
+    std::set<std::string> recorded;
+    for (const std::string& src : aimlSrcs) {
+        AimlUnit u;
+        u.job.src = src;
+        u.job.obj = objectBase(aimlDir, src).replace_extension(wasm ? ".ll" : ".o");
+        if (!u.readRecord().empty()) {
+            const std::set<std::string> files = u.files();
+            recorded.insert(files.begin(), files.end());
+        }
+        units.push_back(std::move(u));
+    }
+    clearExcept(aimlDir, recorded);
     fs::create_directories(dir, ec);
     if (ec) { refuse("cannot make " + dir.string() + ": " + ec.message()); }
 
-    const bool wasm = c.outputType == "wasm";
     std::string outName = c.name;                              // F68-84
     std::string bare = c.name.rfind("lib", 0) == 0 ? c.name.substr(3) : c.name;
     if (c.outputType == "shared_lib") { outName = "lib" + bare + ".so"; }
@@ -1508,11 +1698,14 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, const std::s
         std::string aimlc = cSrcs.empty() ? c.compiler : compilerFromEnv();
         if (aimlc.empty()) { refuse(file + ": .aiml sources need $AIML (spec/68 F68-21)"); }
         fs::create_directories(aimlDir, ec);
-        std::vector<CompileJob> todo;
-        for (const std::string& src : aimlSrcs) {
-            fs::path obj = objectBase(aimlDir, src).replace_extension(wasm ? ".ll" : ".o");
-            fs::create_directories(obj.parent_path(), ec);
-            std::vector<std::string> cmd = {aimlc, fs::absolute(src).string(), "-o", obj.string()};
+        std::vector<std::string> assetRoots = c.assets;
+        const std::string venvAssets = compilerVenvAssets(which(aimlc));
+        if (!venvAssets.empty()) { assetRoots.push_back(venvAssets); }
+        std::vector<AimlUnit*> old;
+        std::set<std::string> valid;
+        for (AimlUnit& u : units) {
+            fs::create_directories(u.job.obj.parent_path(), ec);
+            std::vector<std::string> cmd = {aimlc, fs::absolute(u.job.src).string(), "-o", u.job.obj.string()};
             if (wasm) {                                        // F68-88, as tools/run_wasm_test.sh
                 cmd.push_back("--target");
                 cmd.push_back("wasm32");
@@ -1526,15 +1719,53 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, const std::s
             cmd.insert(cmd.end(), c.includes.begin(), c.includes.end());
             cmd.insert(cmd.end(), c.aimlDefines.begin(), c.aimlDefines.end());   // spec/72 F72-1
             if (!optimizeArg.empty()) { cmd.push_back(optimizeArg); }                // spec/70 F70-104
-            todo.push_back({src, obj, cmd});
+            u.job.cmd = cmd;
+            u.context = compileContext(cmd, c.env, assetRoots);
+            if (u.upToDate()) {
+                say("  " + u.job.src + " is up to date");
+                const std::set<std::string> files = u.files();
+                valid.insert(files.begin(), files.end());
+            } else {
+                old.push_back(&u);
+            }
         }
-        // F68-196: the sources compile at once; what is left of the jobs goes to their
-        // imports.  Together never more than `jobs`.
-        const int32_t atOnce = std::min<int32_t>(jobs, static_cast<int32_t>(todo.size()));
-        std::vector<std::string> env = c.env;
-        env.push_back("AIML_JOBS=" + std::to_string(jobs / atOnce));
-        runCompiles(todo, atOnce, env, file);
-        // F68-83: the aiml directory was emptied, so every object in it is ours.
+        // Nothing of a compile that is out of date stays — above all not the object of an
+        // import the source no longer has.  Its record goes before the compile starts, so an
+        // interrupted build is not taken for a finished one.
+        std::vector<CompileJob> todo;
+        for (const AimlUnit* const u : old) {
+            for (const std::string& f : u->files()) {
+                if (valid.count(f) == 0) { fs::remove(f, ec); }
+            }
+            todo.push_back(u->job);
+        }
+        if (!todo.empty()) {
+            // F68-196: the sources compile at once; what is left of the jobs goes to their
+            // imports.  Together never more than `jobs`.
+            const int32_t atOnce = std::min<int32_t>(jobs, static_cast<int32_t>(todo.size()));
+            std::vector<std::string> env = c.env;
+            env.push_back("AIML_JOBS=" + std::to_string(jobs / atOnce));
+            const auto began = fs::file_time_type::clock::now();
+            const char* const packages = std::getenv("AIML_PACKAGES");
+            std::string packagesEnv = packages != nullptr ? packages : "";
+            for (const std::string& kv : c.env) {
+                if (kv.rfind("AIML_PACKAGES=", 0) == 0) { packagesEnv = kv.substr(kv.find('=') + 1); }
+            }
+            // A failed compile leaves no object; the others need not be repeated for it.
+            auto writeRecords = [&]() {
+                for (AimlUnit* const u : old) {
+                    if (fs::is_regular_file(u->job.obj, ec)) { writeRecord(*u, which(aimlc), packagesEnv, began); }
+                }
+            };
+            try {
+                runCompiles(todo, atOnce, env, file);
+            } catch (const Failure&) {
+                writeRecords();
+                throw;
+            }
+            writeRecords();
+        }
+        // F68-83/197: only what belongs to this build is in the directory, so every object is ours.
         // For wasm the compiler writes LLVM IR (.ll) — the module and its imports.
         const std::string objExt = wasm ? ".ll" : ".o";
         std::vector<std::string> built;
@@ -1638,7 +1869,7 @@ bool isProjectFile(const fs::path& file) {
 }
 
 int32_t usage() {
-    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [-O<0..3>] [--strip] [--run [-- args...]]   (spec/68 §7, spec/75)" << std::endl;
+    std::cerr << "usage: aiml build [-c <config.json>]... [--all] [-j <n>] [-O<0..3>] [--clean] [--strip] [--run [-- args...]]   (spec/68 §7, spec/75)" << std::endl;
     std::cerr << "       aiml build gen-hooks [-c <config.json>]...   run the schema→model generator only (spec/77)" << std::endl;
     return 1;
 }
@@ -1742,6 +1973,7 @@ int32_t command(int32_t argc, char** argv) {
     std::vector<std::string> configs;
     bool all = false;
     bool strip = false;
+    bool clean = false;
     std::string optimizeArg;   // spec/70 F70-104: -O<n> for every .aiml compile
     bool run = false;
     std::vector<std::string> fwd;   // spec/75 F75-4: args after `--`, forwarded to the entrypoint
@@ -1755,6 +1987,7 @@ int32_t command(int32_t argc, char** argv) {
         std::string arg = argv[i];
         if ((arg == "-c" || arg == "--config") && i + 1 < argc) { ++i; configs.push_back(argv[i]); }
         else if (arg == "--all") { all = true; }
+        else if (arg == "--clean") { clean = true; }                         // F68-197
         else if (arg == "--strip") { strip = true; }                         // F68-152
         else if (optimizeLevelFromArg(arg) >= 0) { optimizeArg = arg; }         // spec/70 F70-104
         else if (arg == "--run") { run = true; }                             // spec/75 F75-3
@@ -1836,7 +2069,7 @@ int32_t command(int32_t argc, char** argv) {
             return 1;
         }
         try {
-            buildOne(file, jobs, strip, optimizeArg);
+            buildOne(file, jobs, strip, clean, optimizeArg);
         } catch (const Failure& f) {
             std::cerr << "aiml build: " << f.what << std::endl;
             return 1;

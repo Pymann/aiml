@@ -527,12 +527,11 @@ aiml build [-c <config.json>]… [--all]
 - **F68-83** **Compile**: for each `.aiml` source,
   `<compiler> <source> -o <build>/<source without .aiml>.o [--asset-roots=<dirs>]` with
   `<build> = out/<name>/` (exodus' `build_root`).  The compiler writes the objects of the modules
-  the source imports next to that object (`<dir>_<file>_aiml.o`); the build directory is emptied
-  first, so every `.o` in it belongs to this build and **all of them are linked**.  Incremental
-  work is the compiler's object cache (`$AIML_CACHE`, spec/29_2 §12), not a second one here.
-  A configuration with C/C++ sources keeps its build directory instead (F68-112); its `.aiml`
-  sources then compile into `<build>/aiml/`, which is emptied the same way and all of whose
-  objects are linked.
+  the source imports next to that object (`<dir>_<file>_aiml.o`).  Before the first hook the build
+  directory is cleared of everything but the objects the last build recorded (F68-197), so every
+  `.o` in it belongs to this build and **all of them are linked**.  A configuration with C/C++
+  sources keeps its build directory (F68-112); its `.aiml` sources compile into `<build>/aiml/`,
+  which is cleared the same way and all of whose objects are linked.
 - **F68-84** **Link**: `<linker> <objects> -o <output> [-shared] <linker.flags>
   -L<path>… [-Wl,-rpath,<path>]… -l<lib>…`, in that order, as exodus did — so a RUNPATH that
   starts with `$ORIGIN` from `linker.flags` stays first (F68-55).  An rpath entry containing `:`
@@ -574,7 +573,7 @@ its wasm tests) build without exodus too.
 - **F68-88** **Compile and link as exodus did.**  Each `.aiml` source is compiled with
   `--target wasm32 --emit-main` to `<build>/<source>.ll` (LLVM IR — emcc does not link native
   objects); the imports' IR lands next to it (`<dir>_<file>_aiml.ll`), and every `.ll` in the
-  emptied build directory is linked, like the `.o` of F68-83.  A native `.o` source is refused.
+  build directory is linked, like the `.o` of F68-83.  A native `.o` source is refused.
   The linker is `linker.name`, else `$EMCC`, else **`em++`** from `PATH` — the C++ driver, not
   `emcc`: the runtime and the emitted code are C++-ABI, and since emsdk 6.0 `emcc` no longer links
   C++ implicitly.  The link line is
@@ -700,7 +699,7 @@ the build does itself, before anything is compiled — in the user's own cache, 
   true, `warnings` `["all", "extra"]`, `werror` false).  `-std` is `c++…` for `.cc`, `.cpp`,
   `.cxx` and `c…` for `.c`.
 - **F68-112** **Incremental and parallel.**  A configuration with C/C++ sources keeps its build
-  directory.  An object is compiled again when it is missing, or older than its source, than the
+  directory.  An object of a C/C++ source is compiled again when it is missing, or older than its source, than the
   configuration file, than the compiler (when `compiler.name` is a path), or than a file its
   `.d` names, or when a file the `.d` names is gone; otherwise one line says it is up to date.
   `-j <n>` (or `jobs`; default: the number of processors) compiles run at once.  The first
@@ -719,6 +718,20 @@ the build does itself, before anything is compiled — in the user's own cache, 
   and fails the compile.  Without `-j` and `$AIML_JOBS` a direct `aiml <file> -o …` compiles one
   import after the other, because the build tool above it (exodus) runs its own jobs.  `-j` changes
   nothing for a program run by the JIT.  Test: `tests/parallel_build/run.sh`.
+- **F68-197** **An unchanged `.aiml` source is not compiled again**, as in exodus; one line says it
+  is up to date.  Next to its object lies a record (`<source>.o.built`) of all that went into it:
+  the compile line (with `-O<n>`, defines and includes), the compiler (path, size, time), the
+  `AIML_*` variables but `AIML_JOBS` and `AIML_CACHE`, every file in the asset directories, the
+  source, all its imports and assets by the `.d` file, and the places of `aiml.packages.json`,
+  also those where there is none.  Files count by size and time; ANY difference compiles again, so
+  also a file or a compiler that is older than before.  The objects of an outdated source and of
+  its imports are removed first, unless another source that is up to date shares them, so no object
+  of an import that is gone is linked.  No record is written for a source that failed, whose build
+  was interrupted, or of which a file changed while it compiled: it compiles again next time.
+  Warnings of a source appear only when it compiles.  `aiml build --clean` empties the directory
+  first and compiles everything (also C/C++).  Not noticed: a NEW file that an import path would
+  now find earlier than the file it found before (spec/21); `--clean` helps.
+  Test: `tests/incremental_build/run.sh`.
 - **F68-113** **`output_type: static_lib`** is `<linker> rcs <output> <objects>` with `linker.name`
   (default `ar`; `emar` for wasm32 objects).  The archive is removed first, so a source that left
   the configuration leaves no member behind.  No flags, libraries or rpath — an archive links

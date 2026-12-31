@@ -172,7 +172,7 @@ int main(int argc, char** argv) {
                      "       aiml <input.aiml> -O0 | -O1 | -O2 | -O3   (optimize the generated code; default -O0, spec/70 §12)\n"
                      "       aiml <input.aiml> -o <output> -j <n>   (compile n imports at once; spec/68 F68-196)\n"
                      "       aiml venv create <dir> [--runtime <libaiml.so>]\n"
-                     "       aiml build [-c <config.json>]... [--all] [-j <n>] [-O<0..3>]" << std::endl;
+                     "       aiml build [-c <config.json>]... [--all] [-j <n>] [-O<0..3>] [--clean]" << std::endl;
         return 1;
     }
 

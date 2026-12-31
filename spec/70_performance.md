@@ -456,8 +456,8 @@ never share an object.
 **F70-104 `aiml build -O<n>`** hands the level to every `.aiml` compile of all
 configurations of that call. C and C++ sources keep `optimization` of their
 configuration (spec/68 F68-111), which in turn still does not reach the aiml
-compiler (F68-81). The objects of `.aiml` sources are written anew in every build
-(F68-83), so a switch of the level leaves nothing old behind.
+compiler (F68-81). Another level compiles every `.aiml` source again (F68-197), so a
+switch of the level leaves nothing old behind.
 
 **F70-105 Names of the C library.** An aiml function keeps its name in the module.
 A program's own `pow(f64, f64)` would therefore look like the C library's to LLVM,

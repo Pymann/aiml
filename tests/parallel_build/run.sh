@@ -109,7 +109,7 @@ config() {  # config <name> <sources>
 EOT
 }
 config two '"part_a.aiml", "part_b.aiml"'; config single '"main.aiml"'
-build() { : > "$WORK/given"; "$AIML" build -c "$1.json" -j "$2" > "$WORK/log" 2>&1; }
+build() { : > "$WORK/given"; "$AIML" build --clean -c "$1.json" -j "$2" > "$WORK/log" 2>&1; }
 check "two sources, -j 4"                          'build two 4'
 check "… two jobs each"                            '[ "$(tr "\n" " " < "$WORK/given")" = "2 2 " ]'
 cp -r out/two "$WORK/two4"
