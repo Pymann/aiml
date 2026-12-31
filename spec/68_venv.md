@@ -722,6 +722,7 @@ the build does itself, before anything is compiled — in the user's own cache, 
 - **F68-197** **An unchanged `.aiml` source is not compiled again**, as in exodus; one line says it
   is up to date.  Next to its object lies a record (`<source>.o.built`) of all that went into it:
   the compile line (with `-O<n>`, defines and includes), the compiler (path, size, time), the
+  configuration file and the `pre_compilation` hook (as in exodus, a hook may write anything), the
   `AIML_*` variables but `AIML_JOBS` and `AIML_CACHE`, every file in the asset directories, the
   source, all its imports and assets by the `.d` file, and the places of `aiml.packages.json`,
   also those where there is none.  Files count by size and time; ANY difference compiles again, so
@@ -733,6 +734,18 @@ the build does itself, before anything is compiled — in the user's own cache, 
   first and compiles everything (also C/C++).  Not noticed: a NEW file that an import path would
   now find earlier than the file it found before (spec/21); `--clean` helps.
   Test: `tests/incremental_build/run.sh`.
+- **F68-198** **An artifact that is up to date is not linked again**, as in exodus.  A record
+  (`out/<name>/<artifact>.linked`) holds the link line, the linker, the configuration file, the
+  `pre_compilation` and `pre_linkage` hooks, `env`, the objects, the linker script, the
+  `lib<l>.so`/`.a` of the libraries in the library paths, for wasm the bundled assets, `--strip`,
+  and the artifact itself; any difference links again.  Hooks before the link run in every build.
+  With a `post_linkage` hook (exodus has none) every build links: the hook works on a fresh artifact.
+- **The model** is exodus' `tools/build/build.py`: one compiler call per configured source, `jobs` at
+  a time; a source is compiled again, with all its imports, when anything it depends on is newer.
+  Beyond it: imports use free jobs (F68-196), a file that is older than before counts too, objects
+  nobody needs are removed instead of left out of the link with a warning.
+  Different: without `-j` and `jobs` there are as many jobs as processors (exodus: 4), and after a
+  failure no further compile starts (exodus finishes all of them).
 - **F68-113** **`output_type: static_lib`** is `<linker> rcs <output> <objects>` with `linker.name`
   (default `ar`; `emar` for wasm32 objects).  The archive is removed first, so a source that left
   the configuration leaves no member behind.  No flags, libraries or rpath — an archive links

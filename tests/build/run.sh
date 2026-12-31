@@ -358,7 +358,7 @@ check "the compile line is exodus' (F68-111)" \
 check "a .c source gets -std=c17 (F68-111)" 'echo "$out" | grep -q "src/util/u.c .*-std=c17"'
 check "objects and depfiles mirror the sources (F68-110)" '[ -f "$C/out/capp/src/util/u.o" ] && [ -f "$C/out/capp/src/main.d" ]'
 out=$(inv "$C"); rc=$?
-check "a second build compiles nothing (F68-112)" '[ $rc -eq 0 ] && ! echo "$out" | grep -q -- " -c " && [ "$(echo "$out" | grep -c "up to date")" -eq 2 ]'
+check "a second build compiles and links nothing (F68-112, F68-198)" '[ $rc -eq 0 ] && ! echo "$out" | grep -q -- " -c " && [ "$(echo "$out" | grep -c "up to date")" -eq 3 ]'
 sleep 1; touch "$C/include/u.h"
 out=$(inv "$C"); rc=$?
 check "a touched header compiles the source that includes it (F68-112)" \

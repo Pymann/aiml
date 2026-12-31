@@ -1525,10 +1525,39 @@ void writeRecord(AimlUnit& u, const std::string& compiler, const std::string& pa
     std::ofstream(u.recordPath(), std::ios::binary | std::ios::trunc) << u.record();
 }
 
-// All that reaches the compile besides the files its `.d` names.
-std::string compileContext(const std::vector<std::string>& cmd, const std::vector<std::string>& env,
-                           const std::vector<std::string>& assetRoots) {
+// The configuration and the hooks of these stages: as in exodus, a newer one builds again —
+// a hook may have written anything.
+std::string buildFiles(const Config& c, const std::vector<std::string>& stages) {
+    std::string text = "config " + fileState(c.file) + "\n";
+    for (const std::string& stage : stages) {
+        const auto it = c.hooks.find(stage);
+        if (it != c.hooks.end()) { text += "hook " + fileState(it->second) + "\n"; }
+    }
+    return text;
+}
+
+// Every file below the given roots, in a fixed order.
+std::string treeState(const std::vector<std::string>& roots) {
+    std::set<std::string> found;
+    std::error_code ec;
+    for (const std::string& root : roots) {
+        if (fs::is_directory(root, ec)) {
+            for (const auto& ent : fs::recursive_directory_iterator(root, ec)) {
+                if (ent.is_regular_file(ec)) { found.insert(fileState(ent.path().string())); }
+            }
+        } else {
+            found.insert(fileState(root));
+        }
+    }
     std::string text;
+    for (const std::string& f : found) { text += "asset " + f + "\n"; }
+    return text;
+}
+
+// All that reaches the compile besides the files its `.d` names.
+std::string compileContext(const Config& c, const std::vector<std::string>& cmd,
+                           const std::vector<std::string>& assetRoots) {
+    std::string text = buildFiles(c, {"pre_compilation"});
     for (const std::string& a : cmd) { text += "arg " + a + "\n"; }
     std::error_code ec;
     const fs::path exe = fs::canonical(which(cmd[0]), ec);
@@ -1542,21 +1571,57 @@ std::string compileContext(const std::vector<std::string>& cmd, const std::vecto
         if (name != "AIML_JOBS" && name != "AIML_CACHE") { vars[name] = kv.substr(eq + 1); }
     };
     for (char** e = environ; e != nullptr && *e != nullptr; ++e) { add(*e); }
-    for (const std::string& kv : env) { add(kv); }
+    for (const std::string& kv : c.env) { add(kv); }
     for (const auto& kv : vars) { text += "env " + kv.first + "=" + kv.second + "\n"; }
     // Every asset, not only those a `.d` names: a new one can be the one a name now means.
-    std::set<std::string> assets;
-    for (const std::string& root : assetRoots) {
-        if (fs::is_directory(root, ec)) {
-            for (const auto& ent : fs::recursive_directory_iterator(root, ec)) {
-                if (ent.is_regular_file(ec)) { assets.insert(fileState(ent.path().string())); }
-            }
-        } else {
-            assets.insert(fileState(root));
+    return text + treeState(assetRoots);
+}
+
+// ── F68-198: an artifact that needs no link ───────────────────────────────
+
+// The files a link writes: the artifact, and for wasm what emcc puts beside the .html.
+std::vector<std::string> linkOutputs(const fs::path& output, bool wasm) {
+    std::vector<std::string> files = {output.string()};
+    if (wasm) {
+        for (const char* const ext : {".js", ".wasm", ".data"}) {
+            files.push_back(fs::path(output).replace_extension(ext).string());
         }
     }
-    for (const std::string& a : assets) { text += "asset " + a + "\n"; }
+    return files;
+}
+
+// All that goes into a link.
+std::string linkContext(const Config& c, const std::vector<std::string>& cmd,
+                        const std::vector<std::string>& objects, const std::vector<std::string>& assetRoots,
+                        bool strip) {
+    std::string text = "aiml link record 1\n" + buildFiles(c, {"pre_compilation", "pre_linkage"});
+    for (const std::string& a : cmd) { text += "arg " + a + "\n"; }
+    for (const std::string& e : c.env) { text += "env " + e + "\n"; }
+    std::error_code ec;
+    const fs::path exe = fs::canonical(which(cmd[0]), ec);
+    text += "linker " + fileState(ec ? cmd[0] : exe.string()) + "\n";
+    text += strip ? "strip\n" : "";
+    if (!c.script.empty()) { text += "script " + fileState(c.script) + "\n"; }
+    for (const std::string& o : objects) { text += "object " + fileState(o) + "\n"; }
+    for (const std::string& l : c.libraries) {
+        for (const std::string& p : c.libraryPaths) {
+            for (const char* const ext : {".so", ".a"}) {
+                text += "library " + fileState((fs::path(p) / ("lib" + l + ext)).string()) + "\n";
+            }
+        }
+    }
+    return text + treeState(assetRoots);
+}
+
+std::string outputsState(const std::vector<std::string>& outputs) {
+    std::string text;
+    for (const std::string& f : outputs) { text += "output " + fileState(f) + "\n"; }
     return text;
+}
+
+std::string readAll(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
 // Empties a directory but for `keep`.
@@ -1654,9 +1719,6 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
         }
         units.push_back(std::move(u));
     }
-    clearExcept(aimlDir, recorded);
-    fs::create_directories(dir, ec);
-    if (ec) { refuse("cannot make " + dir.string() + ": " + ec.message()); }
 
     std::string outName = c.name;                              // F68-84
     std::string bare = c.name.rfind("lib", 0) == 0 ? c.name.substr(3) : c.name;
@@ -1665,6 +1727,17 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
     if (wasm) { outName = c.name + ".html"; }                      // F68-88: emcc writes .html, .js, .wasm
     if (wasm) { checkEmsdk(c, file); }
     fs::path output = (c.inCwd ? cwd : dir) / outName;
+    // F68-198: the artifact of the last build stays until it is known to be out of date.
+    const std::vector<std::string> outputs = linkOutputs(output, wasm);
+    const std::string linkRecord = (dir / (outName + ".linked")).string();
+    if (fs::is_regular_file(linkRecord, ec)) {
+        recorded.insert(linkRecord);
+        recorded.insert(outputs.begin(), outputs.end());
+        if (!c.mapFile.empty()) { recorded.insert(fs::absolute(c.mapFile).lexically_normal().string()); }
+    }
+    clearExcept(aimlDir, recorded);
+    fs::create_directories(dir, ec);
+    if (ec) { refuse("cannot make " + dir.string() + ": " + ec.message()); }
 
     auto hook = [&](const char* stage) {
         auto it = c.hooks.find(stage);
@@ -1720,7 +1793,7 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
             cmd.insert(cmd.end(), c.aimlDefines.begin(), c.aimlDefines.end());   // spec/72 F72-1
             if (!optimizeArg.empty()) { cmd.push_back(optimizeArg); }                // spec/70 F70-104
             u.job.cmd = cmd;
-            u.context = compileContext(cmd, c.env, assetRoots);
+            u.context = compileContext(c, cmd, assetRoots);
             if (u.upToDate()) {
                 say("  " + u.job.src + " is up to date");
                 const std::set<std::string> files = u.files();
@@ -1740,6 +1813,8 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
             todo.push_back(u->job);
         }
         if (!todo.empty()) {
+            // A build that fails from here on leaves no old artifact in its directory.
+            if (!c.inCwd) { for (const std::string& f : outputs) { fs::remove(f, ec); } }
             // F68-196: the sources compile at once; what is left of the jobs goes to their
             // imports.  Together never more than `jobs`.
             const int32_t atOnce = std::min<int32_t>(jobs, static_cast<int32_t>(todo.size()));
@@ -1778,9 +1853,8 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
 
     hook("pre_linkage");
     std::vector<std::string> cmd;
+    std::vector<std::string> bundled;                          // assets inside a wasm bundle
     if (c.outputType == "static_lib") {                        // F68-113
-        fs::remove(output, ec);
-        fs::create_directories(output.parent_path(), ec);
         cmd = {c.linker, "rcs", output.string()};
         cmd.insert(cmd.end(), objects.begin(), objects.end());
     } else {
@@ -1790,11 +1864,15 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
         cmd.push_back(output.string());
         if (c.outputType == "shared_lib") { cmd.push_back("-shared"); }
         if (wasm) {                                            // F68-88: assets go into the bundle
+            bundled = c.assets;
             for (const std::string& a : c.assets) { cmd.push_back("--preload-file=" + a); }
             // F68-128: the project's package in the compiler's venv, under the absolute path the
             // module registers its files by.
             std::string venvAssets = compilerVenvAssets(compilerFromEnv());
-            if (!venvAssets.empty()) { cmd.push_back("--preload-file=" + venvAssets + "@" + venvAssets); }
+            if (!venvAssets.empty()) {
+                bundled.push_back(venvAssets);
+                cmd.push_back("--preload-file=" + venvAssets + "@" + venvAssets);
+            }
         }
         cmd.insert(cmd.end(), c.linkerFlags.begin(), c.linkerFlags.end());
         if (!c.script.empty()) { cmd.push_back("-T" + c.script); }
@@ -1808,6 +1886,19 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
             }
         }
         for (const std::string& l : c.libraries) { cmd.push_back("-l" + l); }
+    }
+    // F68-198.  A post_linkage hook works on a fresh artifact and may write anything
+    // beside it, so with one every build links.
+    const std::string context = linkContext(c, cmd, objects, bundled, strip);
+    const bool hooked = c.hooks.count("post_linkage") != 0;
+    if (!hooked && fs::is_regular_file(output, ec) && readAll(linkRecord) == context + outputsState(outputs)) {
+        say("  " + output.string() + " is up to date");
+        return;
+    }
+    fs::remove(linkRecord, ec);
+    if (c.outputType == "static_lib") {
+        fs::remove(output, ec);                                // no member of a source that left
+        fs::create_directories(output.parent_path(), ec);
     }
     run(cmd, c.env, file + ": linking " + outName);
     hook("post_linkage");
@@ -1823,6 +1914,9 @@ void buildOne(const std::string& file, int32_t jobsArg, bool strip, bool clean, 
         run({tool != nullptr && *tool != 0 ? tool : "strip", "--strip-debug", output.string()}, c.env, file + ": stripping " + outName);
         say("stripped " + output.string() + ": " + std::to_string(before) + " → " +
             std::to_string(fs::file_size(output, sec)) + " bytes");
+    }
+    if (!hooked) {
+        std::ofstream(linkRecord, std::ios::binary | std::ios::trunc) << context << outputsState(outputs);
     }
 }
 

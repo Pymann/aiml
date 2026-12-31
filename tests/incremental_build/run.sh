@@ -58,10 +58,11 @@ expect() {
   build "$@"
   check "$name" '[ $frc = 0 ] && [ "$first" = "$want" ] && [ $rc = 0 ] && [ -z "$made" ]'
 }
+linked() { grep -q '^  \$ ar ' "$WORK/log"; }
 members() { ar t out/inc/libinc.a | sort | tr '\n' ' '; }
 
 expect "the first build compiles both"               "a b"
-check  "… and says so of the second"                 '[ "$(grep -c "is up to date" "$WORK/log")" = 2 ]'
+check  "… and says so of the second, link included"  '[ "$(grep -c "is up to date" "$WORK/log")" = 3 ] && ! linked'
 check  "the archive holds sources and imports"       '[ "$(members)" = "a.o b.o lib_low_aiml.o lib_mid_aiml.o lib_other_aiml.o " ]'
 entry 40 "lib/mid.aiml" > a.aiml
 expect "a changed source: only it"                   "a"
@@ -75,7 +76,7 @@ config ', "defines": { "LEVEL": 3 }'
 expect "a define"                                    "a b"
 config; build
 config ', "output_type_note": "x"'
-build; check "a field no compile reads: nothing"     '[ $rc = 0 ] && [ -z "$made" ]'
+expect "a changed configuration, as in exodus"       "a b"
 export AIML_MODEL_REFCOUNT=0
 expect "a compiler switch in the environment"        "a b"
 unset AIML_MODEL_REFCOUNT; build
@@ -108,6 +109,17 @@ rm lib/other.aiml
 build
 check  "an import that is gone fails the build"      '[ $rc != 0 ] && [ "$made" = "b" ]'
 unit other 3 > lib/other.aiml; build
+
+echo "the link:"
+build; check "nothing changed: no link"              '[ $rc = 0 ] && ! linked && [ -f out/inc/libinc.a ]'
+echo x >> out/inc/libinc.a
+build; check "a changed artifact is linked again"    '[ $rc = 0 ] && linked && [ -z "$made" ] && ar t out/inc/libinc.a >/dev/null'
+rm out/inc/libinc.a
+build; check "a missing one too"                     '[ $rc = 0 ] && linked && [ -z "$made" ] && [ -f out/inc/libinc.a ]'
+mkdir -p hooks; printf -- '- print: "after the link"\n' > hooks/after.aiml
+config ', "post_linkage": "hooks/after.aiml"'; build
+build; check "with a post_linkage hook always"       '[ $rc = 0 ] && linked && [ -z "$made" ] && grep -q "after the link" "$WORK/log"'
+config; build
 
 echo "same result as a clean build:"
 ( cd out/inc; for o in *.o; do cksum "$o"; done ) > "$WORK/sums"
