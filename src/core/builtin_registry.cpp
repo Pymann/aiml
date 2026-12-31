@@ -1,5 +1,6 @@
 #include <array>
 #include "builtin_registry.h"
+#include "ast_compiler.h"      // kvLayoutTable (spec/31 §7)
 #include "../sys/rt_libc.h"  // C library access goes through aiml::rt
 #include "ast_nodes.h"
 #include "buffer_impl.h"
@@ -189,6 +190,28 @@ static llvm::BasicBlock* emitGuardMsgCode(CompilerContext& ctx, llvm::Value* fla
     emitThrowMsg(ctx, excClass, msgPtr, codeVal);
     ctx.builder.SetInsertPoint(continueBB);
     return continueBB;
+}
+}  // namespace
+
+namespace {
+// spec/43_2 §4.1: after gl.compile_shader / gl.load_shader — a compile or link error (or a
+// shader file that cannot be read) throws gl.ShaderError with the GLSL log as the message.
+// The runtime keeps the log (aiml_gl_shader_failed / aiml_gl_shader_error), the same on
+// the native and the wasm32 path (gl_runtime.cpp serves both).
+void guardShaderError(CompilerContext& ctx) {
+    auto* const p = llvm::PointerType::get(ctx.context, 0);
+    llvm::Value* const failed = ctx.builder.CreateCall(
+        ctx.getFunction("aiml_gl_shader_failed", ctx.builder.getInt8Ty(), {}), {}, "gl_shader_failed");
+    llvm::Function* const fn = ctx.builder.GetInsertBlock()->getParent();
+    llvm::BasicBlock* const throwBB = llvm::BasicBlock::Create(ctx.context, "gl_shader_throw", fn);
+    llvm::BasicBlock* const okBB    = llvm::BasicBlock::Create(ctx.context, "gl_shader_ok", fn);
+    static_cast<void>(ctx.builder.CreateCondBr(
+        ctx.builder.CreateICmpNE(failed, ctx.builder.getInt8(0), "gl_shader_bad"), throwBB, okBB));
+    ctx.builder.SetInsertPoint(throwBB);
+    llvm::Value* const msg = ctx.builder.CreateCall(
+        ctx.getFunction("aiml_gl_shader_error", p, {}), {}, "gl_shader_msg");
+    emitThrowMsg(ctx, "gl.ShaderError", msg);
+    ctx.builder.SetInsertPoint(okBB);
 }
 }  // namespace
 
@@ -3565,45 +3588,25 @@ void registerBuiltins(CompilerContext& ctx) {
 
     // -----------------------------------------------------------------------
     // lock builtin class: opaque i8* pointing to heap-allocated pthread_mutex_t
-    // sizeof(pthread_mutex_t) == 40 on Linux x86_64
     // -----------------------------------------------------------------------
     CompilerContext::ClassInfo lockInfo;
     lockInfo.name      = "lock";
     lockInfo.isBuiltin = true;
 
-    lockInfo.builtinMethods["init"] = [](CompilerContext& ctx, llvm::Value* baseAlloca,
-        AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Function* mallocFn = ctx.getFunction("malloc", i8p, {ctx.getSizeType()});
-        llvm::Value* mutexMem = ctx.builder.CreateCall(mallocFn,
-            {ctx.getSizeConst(40)}, "mutex_mem");
-        static_cast<void>(ctx.builder.CreateStore(mutexMem, baseAlloca));
-        llvm::Function* initFn = ctx.getFunction("pthread_mutex_init",
-            ctx.builder.getInt32Ty(), {i8p, i8p});
-        static_cast<void>(ctx.builder.CreateCall(initFn, {mutexMem,
-            llvm::ConstantPointerNull::get(static_cast<llvm::PointerType*>(i8p))}));
-        return ctx.ir_gen->getInt32(0);
+    // The slot starts as null and gets its mutex from `init` or, without one,
+    // from the first `acquire` (spec/26 §3, src/sys/lock_runtime.cpp).
+    auto lockCall = [](const char* fnName) {
+        return [fnName](CompilerContext& ctx, llvm::Value* baseAlloca,
+            AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
+            llvm::Type* const ptr = llvm::PointerType::get(ctx.context, 0);
+            llvm::Function* const f = ctx.getFunction(fnName, ctx.builder.getVoidTy(), {ptr});
+            static_cast<void>(ctx.builder.CreateCall(f, {baseAlloca}));
+            return ctx.ir_gen->getInt32(0);
+        };
     };
-
-    lockInfo.builtinMethods["acquire"] = [](CompilerContext& ctx, llvm::Value* baseAlloca,
-        AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Value* mutexPtr = ctx.builder.CreateLoad(i8p, baseAlloca, "mutex_ptr");
-        llvm::Function* f = ctx.getFunction("pthread_mutex_lock",
-            ctx.builder.getInt32Ty(), {i8p});
-        static_cast<void>(ctx.builder.CreateCall(f, {mutexPtr}));
-        return ctx.ir_gen->getInt32(0);
-    };
-
-    lockInfo.builtinMethods["release"] = [](CompilerContext& ctx, llvm::Value* baseAlloca,
-        AIML::AST::CallExpr*, std::function<IRValue*(AIML::AST::Expr*)>) -> IRValue* {
-        llvm::Type* i8p = ctx.builder.getInt8Ty()->getPointerTo();
-        llvm::Value* mutexPtr = ctx.builder.CreateLoad(i8p, baseAlloca, "mutex_ptr");
-        llvm::Function* f = ctx.getFunction("pthread_mutex_unlock",
-            ctx.builder.getInt32Ty(), {i8p});
-        static_cast<void>(ctx.builder.CreateCall(f, {mutexPtr}));
-        return ctx.ir_gen->getInt32(0);
-    };
+    lockInfo.builtinMethods["init"]    = lockCall("aiml_lock_init");
+    lockInfo.builtinMethods["acquire"] = lockCall("aiml_lock_acquire");
+    lockInfo.builtinMethods["release"] = lockCall("aiml_lock_release");
 
     ctx.classes["lock"] = std::move(lockInfo);
 
@@ -6737,6 +6740,23 @@ void registerBuiltins(CompilerContext& ctx) {
                 kvHandle = ctx.builder.CreateCall(f, {nameVal, ctx.builder.getInt64(valSize)});
             }
 
+            // spec/31 §7: a persistent Kv keeps the layout of its value type, so records of an
+            // older version of the type stay readable.  Before the index backfill below reads.
+            if (ctx.dbOpenPersist && ctx.classes.count(vName) != 0 && ctx.classes[vName].serNodesVar != nullptr) {
+                const std::string table = AIML::AST::Compiler(ctx).kvLayoutTable(vName);
+                if (!table.empty()) {
+                    auto& ci = ctx.classes[vName];
+                    llvm::Constant* const bytes = llvm::ConstantDataArray::getString(ctx.context, table, false);
+                    auto* const gv = new llvm::GlobalVariable(ctx.module(), bytes->getType(), true,
+                        llvm::GlobalValue::PrivateLinkage, bytes, "kv_layout");
+                    llvm::Function* const f = ctx.getFunction("aiml_db_kv_layout", ctx.builder.getVoidTy(),
+                        {i8p, i8p, i32, i8p, i32});
+                    static_cast<void>(ctx.builder.CreateCall(f, {kvHandle, ci.serNodesVar,
+                        ctx.builder.getInt32(static_cast<uint32_t>(ci.serNodesCount)), gv,
+                        ctx.builder.getInt32(static_cast<uint32_t>(table.size()))}));
+                }
+            }
+
             // Secondary indexes: for each db_indexed field on the value type,
             // emit a call to aiml_db_index_open_for_kv (registers the index
             // handle for later findings_by/finding_by lookups) and then a
@@ -6866,6 +6886,16 @@ void registerBuiltins(CompilerContext& ctx) {
             llvm::Type* i32 = ctx.builder.getInt32Ty();
             llvm::Function* f = ctx.getFunction("aiml_db_checkpoint_all", i32, {});
             return ctx.ir_gen->wrap(ctx.builder.CreateCall(f, {}));
+        };
+
+        // db.write_error() → string: why the last write of a persistent Kv did not reach
+        // the browser's storage, "" = durable or natively (spec/31 §6.11)
+        db.builtinFuncs["write_error"] = [](CompilerContext& ctx,
+                const std::vector<IRValue*>&) -> IRValue* {
+            llvm::Type* i8p = llvm::PointerType::getUnqual(ctx.context);
+            llvm::Value* res = ctx.builder.CreateCall(ctx.getFunction("aiml_db_write_error", i8p, {}), {});
+            AIML::AST::aimlTrackStringTemp(ctx, res);
+            return ctx.ir_gen->wrap(res);
         };
 
         // db.reload_kv(kv_handle) → void
@@ -10731,8 +10761,10 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
                 llvm::Value* vs = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) : null;
                 llvm::Value* fs = args.size() > 1 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])) : null;
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(
-                    ctx.getFunction("aiml_gl_compile_shader", p, {p, p}), {vs, fs}));
+                llvm::Value* const sh = ctx.builder.CreateCall(
+                    ctx.getFunction("aiml_gl_compile_shader", p, {p, p}), {vs, fs}, "gl_shader");
+                guardShaderError(ctx);
+                return ctx.ir_gen->wrap(sh);
             };
 
             // gl.load_shader(vert_path, frag_path) → gl_shader
@@ -10742,8 +10774,10 @@ void registerBuiltins(CompilerContext& ctx) {
                 auto null = llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(p));
                 llvm::Value* vp = args.size() > 0 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[0])) : null;
                 llvm::Value* fp = args.size() > 1 ? static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[1])) : null;
-                return ctx.ir_gen->wrap(ctx.builder.CreateCall(
-                    ctx.getFunction("aiml_gl_load_shader", p, {p, p}), {vp, fp}));
+                llvm::Value* const sh = ctx.builder.CreateCall(
+                    ctx.getFunction("aiml_gl_load_shader", p, {p, p}), {vp, fp}, "gl_shader");
+                guardShaderError(ctx);
+                return ctx.ir_gen->wrap(sh);
             };
 
             // gl.load_texture(path) → gl_texture.  Escape-Hatch for runtime-
@@ -16180,4 +16214,21 @@ void registerBuiltins(CompilerContext& ctx) {
                 static_cast<llvm::Value*>(ctx.ir_gen->unwrap(args[6]))}));
         };
     } // end tensor namespace
+
+    // Functions without parameters.  Their handlers ignore the argument list, so
+    // without this table `sys.env("HOME")` compiled and meant something else.
+    const std::map<std::string, std::vector<std::string>> noArgs = {
+        {"sys",     {"null_ptr", "mem_usage", "mem_diff", "core_count", "logical_thread_count",
+                     "quota_thread_count", "env", "caught_signal", "exe_path", "json_error", "arg_count"}},
+        {"time",    {"now", "mono_ms"}},
+        {"path",    {"home", "temp_dir", "cwd", "current_exe"}},
+        {"storage", {"is_secure"}},
+        {"tls",     {"socket"}},
+        {"regex",   {"error"}},
+        {"http",    {"last_error", "fs_options"}},
+        {"tensor",  {"arena_free", "begin_graph", "thread_cleanup", "no_grad_begin", "no_grad_end"}},
+    };
+    for (const auto& [space, names] : noArgs) {
+        ctx.namespaces[space].noArgFuncs.insert(names.begin(), names.end());
+    }
 }

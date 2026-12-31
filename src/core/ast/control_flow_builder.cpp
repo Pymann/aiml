@@ -8,8 +8,33 @@
 namespace AIML {
 namespace AST {
 
+// A scalar as an expression: a string, a literal or a variable.
+std::unique_ptr<Expr> ControlFlowBuilder::scalarExpr(const std::string& value, const std::string& tag) const {
+    if (tag == "!") {
+        if (value.find("${") != std::string::npos) { return parseInterpolatedString(value); }
+        return std::make_unique<LiteralExpr>(value, "string");
+    }
+    if (value == "true" || value == "false" ||
+        (!value.empty() && (aiml::ascii_isdigit(static_cast<unsigned char>(value[0])) != 0 || value[0] == '-'))) {
+        return std::make_unique<LiteralExpr>(value, "unknown");
+    }
+    return std::make_unique<VariableExpr>(value);
+}
+
 bool ControlFlowBuilder::OnMapStart() {
     bool ret_val{};
+    if (inCondList) {
+        // spec/05 short form: a map is the condition only as the first element.
+        if (condListIndex != 0) {
+            LOG_ERROR(builder->fmtLoc() + "`" + type + ": [condition, true]`: only the first element is the "
+                      "condition, the second is the placeholder `true` (spec/05)");
+            return false;
+        }
+        auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
+        static_cast<void>(exprBuilder->OnMapStart());
+        builder->pushState(std::move(exprBuilder));
+        return true;
+    }
     if (!expectingKey && (currentKey == "cond" || currentKey == "condition" || type == "ret")) {
         auto exprBuilder = std::make_unique<ExpressionBuilder>(builder);
         static_cast<void>(exprBuilder->OnMapStart());
@@ -31,6 +56,18 @@ bool ControlFlowBuilder::OnSequenceStart() {
     bool ret_val{};
     if (type == "ret") {
         builder->pushState(std::make_unique<ExpressionBuilder>(builder));
+        ret_val = true;
+    } else if (inCondList) {
+        LOG_ERROR(builder->fmtLoc() + "`" + type + ": [condition, true]`: a list is no condition — "
+                  "write an expression such as `{ eq: [a, b] }` (spec/05)");
+        ret_val = false;
+    } else if (currentKey.empty() && !expectingKey && condition == nullptr) {
+        // spec/05 short form `if: [cond, true]` / `while: [cond]`.  Until 2026-12-21 the whole
+        // list went to an ExpressionBuilder, which handles a map as element 0 but drops a scalar
+        // (`if: [flag, true]`) and then stays on the stack: it swallowed the `then:` block
+        // ("Unknown unary operator: print") and the if lost its condition.
+        inCondList = true;
+        condListIndex = 0;
         ret_val = true;
     } else {
     
@@ -54,6 +91,14 @@ bool ControlFlowBuilder::OnSequenceStart() {
 }
 
 bool ControlFlowBuilder::OnScalar(const std::string& value, const std::string& tag) {
+    if (inCondList) {
+        if (condListIndex == 0) {
+            condition = scalarExpr(value, tag);
+            if (condition) { condition->sourceLine = builder->currentLine; condition->sourceColumn = builder->currentColumn; }
+        }
+        ++condListIndex;
+        return true;
+    }
     if (expectingKey) {
         currentKey = value;
         expectingKey = false;
@@ -64,14 +109,7 @@ bool ControlFlowBuilder::OnScalar(const std::string& value, const std::string& t
     // Example: `ret: 1` or `cond: true`
     if (!expectingKey) {
         if (currentKey == "cond" || currentKey == "condition" || type == "ret") {
-             if (tag == "!") {
-                 if (value.find("${") != std::string::npos) { condition = parseInterpolatedString(value); }
-                 else { condition = std::make_unique<LiteralExpr>(value, "string"); }
-             } else if (value == "true" || value == "false" || aiml::ascii_isdigit(static_cast<unsigned char>(value[0])) != 0 || (value.length() > 0 && value[0] == '-')) {
-                 condition = std::make_unique<LiteralExpr>(value, "unknown");
-             } else {
-                 condition = std::make_unique<VariableExpr>(value);
-             }
+             condition = scalarExpr(value, tag);
         }
         expectingKey = true;
         return true;
@@ -80,6 +118,15 @@ bool ControlFlowBuilder::OnScalar(const std::string& value, const std::string& t
 }
 
 bool ControlFlowBuilder::OnSequenceEnd() {
+    if (inCondList) {
+        inCondList = false;
+        if (condListIndex == 0) {
+            LOG_ERROR(builder->fmtLoc() + "`" + type + ": []`: the short form needs a condition, e.g. "
+                      "`" + type + ": [flag, true]` (spec/05)");
+            expectingKey = true;
+            return false;
+        }
+    }
     // After the condition array [cond, guard] ends, restore key-reading state so
     // subsequent map keys ("then", "body", "else") are correctly identified.
     expectingKey = true;
@@ -91,6 +138,11 @@ void ControlFlowBuilder::receiveChildNode(std::unique_ptr<Node> node) {
         e = dynamic_cast<Expr*>(node.release());
         if (type == "ret") {
             condition = std::unique_ptr<Expr>(e);
+        } else if (inCondList) {
+            // spec/05 short form: the map at element 0 is the condition.
+            condition = std::unique_ptr<Expr>(e);
+            ++condListIndex;
+            return;   // still inside the list: the next element is the placeholder
         } else if (currentKey == "cond" || currentKey == "condition" || currentKey.empty()) {
             // currentKey.empty() handles the array form: if: [condition, true]
             condition = std::unique_ptr<Expr>(e);

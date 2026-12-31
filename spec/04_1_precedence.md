@@ -253,6 +253,13 @@ which made ordinary conversions such as `i32` → `f32` a compile error.
 | `i32` / `i64` | `0`→`false`, else `true` | sign-extend / truncate | signed integer → float (see rounding) |
 | `f32` / `f64` | `0.0`→`false`, else `true` (NaN → `false`) | truncate toward zero (see range) | extend / round to nearest |
 
+**Bytes and other narrow integers** (2026-12-21).  `u8`, `i8`, `u16`, `i16` and `u32`/`u64`
+convert like `i32`/`i64`, with the sign their type names: an unsigned source zero-extends and
+becomes a float without a sign (`u8` 200 → `200.0`), a signed one sign-extends (`i8` −1 → `-1`).
+A `bool` is stored as an i8 too, so the declared type decides — the operand's own, or for
+`{ at: [c, i] }` the element type of a `buffer<T>`, `list<T>`, `array<T, N>` or `dyn_array<T>`
+variable; an i8 without one stays a `bool`, as in string interpolation (spec/09_1 §2).
+
 **Rounding.** `i64` → `f32` and `i64` → `f64` round to nearest when the value exceeds the mantissa
 (2^24 and 2^53); `i32` → `f64` is always exact. `f64` → `f32` may lose precision; `f32` → `f64` is
 always exact.

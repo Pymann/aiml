@@ -23,6 +23,12 @@ class ControlFlowBuilder : public StateHandler {
     
     std::string currentKey;
     bool expectingKey = false;
+    // The short form `if: [cond, true]` / `while: [cond]` (spec/05): inside that list,
+    // element 0 is the condition (a scalar or a map), the rest is the placeholder.
+    bool inCondList = false;
+    int32_t condListIndex = 0;
+    bool condListError = false;
+    std::unique_ptr<Expr> scalarExpr(const std::string& value, const std::string& tag) const;
 public:
     ControlFlowBuilder(Builder* b, std::string t) : StateHandler(b), type(t), capturedLine(b->currentLine), capturedColumn(b->currentColumn) {}
     bool OnMapStart() override;

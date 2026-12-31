@@ -70,8 +70,8 @@
       - call: [log.info, "  normal: ${plain_out}"]
       - set: [fails, { +: [fails, { call: [expect, "alias is written", { call: [has_text, plain_out, "\"id\":\"rt-1\""] }] }] }]
       - set: [fails, { +: [fails, { call: [expect, "the internal name is not", { eq: [{ call: [has_text, plain_out, "ident"] }, 0] }] }] }]
-      # Without a style everything stays as before — the change must not upset anything.
-      - set: [fails, { +: [fails, { call: [expect, "without a style __type is kept", { call: [has_text, plain_out, "__type"] }] }] }]
+      # No key that the model does not have (spec/29 §5.2, since 2026-12-27).
+      - set: [fails, { +: [fails, { call: [expect, "no __type without a style either", { eq: [{ call: [has_text, plain_out, "__type"] }, 0] }] }] }]
 
       # ── 2. JsonStyle.bare: without __type ───────────────────────────────
       - decl: [bare_style, JsonStyle]

@@ -75,7 +75,7 @@ All UI-widget children (`rect`, `button`, `text_input`) accept the following sty
 | `corner_radius` | float | `0.0` | Rounded-corner radius in pixels |
 | `hover_color` | `0xRRGGBBAA` | `0` | (button) fill when mouse hovers |
 | `active_color` | `0xRRGGBBAA` | `0` | (button) fill while pressed; (text_input) fill when focused |
-| `color` | `0xRRGGBBAA` | `0xFFFFFFFF` | Text color (label, button caption, text_input text) |
+| `color` | `0xRRGGBBAA` | `0xFFFFFFFF` | Text color (label, button caption, text_input text); tint of a `sprite` |
 | `label` | string | `""` | Static text. For `label`: displayed text. For `button`: initial caption (can be re-labeled at runtime via `set_text`). For `text_input`: initial value. |
 | `texture` | string (path) | `""` | (button) Optional image. When set, the button renders as a textured sprite — `bg_color` then acts as a tint (`0xFFFFFFFF` = untinted), and `hover_color`/`active_color` provide the interaction tint. `border_color` + `border_width` still draw a frame around the icon. |
 | `font_size` | float | `12` | Font size in pixels (auto-scaled with instance scale) |
@@ -774,7 +774,7 @@ via the `material:` key on the child.
       u_tint:         [0.4, 0.7, 1.0, 1.0]    # → vec4
       u_facet_freq:   [28.0, 22.0]            # → vec2
       u_layer_count:  { int: 3 }              # → int
-      u_noise:        { tex: "noise.png" }    # → sampler2D
+      u_noise:        { tex: "noise" }        # → sampler2D (asset stem)
 
 - prefab:
     name: LoginPanel
@@ -799,7 +799,24 @@ program-init time regardless of file boundaries.
 | `[a, b, c]`             | `vec3`      |
 | `[a, b, c, d]`          | `vec4`      |
 | `{ int: 42 }`           | `int`       |
-| `{ tex: "path/to.png" }`| `sampler2D` |
+| `{ tex: "noise" }`      | `sampler2D` |
+
+### Texture Uniforms (`tex`)
+
+`tex` takes an **asset stem** or a **file path**:
+
+- **Stem** (recommended): no `/` and no `.`, e.g. `{ tex: "noise" }`. The
+  runtime resolves it through the asset registry (spec/44_7), the same way
+  prefab `texture:` stems and stem `shader:` values are resolved. This works on
+  every target — desktop, APK and web — because the registry knows where the
+  bundled file lives.
+- **Path**: anything with a `/` or a `.`, e.g. `{ tex: "resources/textures/noise.png" }`.
+  Loaded as a raw file path relative to the working directory. Works on
+  desktop; in APK and web bundles the file is usually not found.
+
+A stem that the registry does not know falls back to being loaded as a raw
+path. A texture that cannot be loaded is reported once on stderr
+(`[material] failed to load texture: …`) and leaves the sampler unbound.
 
 ### Built-in Uniforms (always set, no need to declare)
 
@@ -869,7 +886,7 @@ referenced from children by name.
       u_vein_glow:    1.10
       u_pulse_speed:  0.55
       u_count:        { int: 42 }
-      u_noise:        { tex: "resources/textures/noise.png" }
+      u_noise:        { tex: "noise" }    # asset stem; a path works on desktop only
 ```
 
 ### Uniform type detection
@@ -881,7 +898,7 @@ referenced from children by name.
 | `[a, b, c]` | `vec3` | `u_color: [1.0, 0.5, 0.2]` |
 | `[a, b, c, d]` | `vec4` | `u_tint: [0.4, 0.7, 1.0, 1.0]` |
 | `{ int: N }` | `int` | `u_count: { int: 42 }` |
-| `{ tex: "path" }` | `sampler2D` | `u_noise: { tex: "noise.png" }` |
+| `{ tex: "stem" }` or `{ tex: "path" }` | `sampler2D` | `u_noise: { tex: "noise" }` — see "Texture Uniforms (`tex`)" above |
 
 ### Built-in uniforms (always available — no declaration needed in the material)
 
@@ -1747,6 +1764,10 @@ for a `button` the text colour instead of the border.  So the call did nothing r
 | `.set_color(child, rgba)` | `color` — sprite tint, rect solid, **label/button text colour** |
 | `.set_bg_color(child, rgba)` | `bg_color` — the visible fill of a `rect`/button |
 | `.set_border_color(child, rgba)` | `border_color` — frame/stroke |
+
+For a `sprite` the image is multiplied by `color`: `0xFFFFFFFF` (the default) leaves it unchanged,
+the alpha byte makes it translucent on top of the instance's `set_alpha`, and 0 counts as unset
+(unchanged). In the prefab the old spelling `0xFFFFFF` also means unchanged.
 
 For a `rect` the fill is `bg_color` and `color` is usually 0; whoever wants to recolour a surface
 needs `set_bg_color`.

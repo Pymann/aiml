@@ -8,10 +8,10 @@
 // Serialisation format:
 //   Primitives (i8–u64, f32, f64, bool, string) → plain string ("42","true")
 //   Enums       → plain integer string ("0" for Color.Red)
-//   Structs / Classes / Models → JSON with __type field:
-//       {"__type":"Vec2","x":10,"y":20}
-//   list<T>     → {"__type":"list<i32>","values":[1,2,3]}
-//   map<string:V> → {"__type":"map<string:i32>","entries":{"k":1}}
+//   Structs / Classes / Models → JSON object of the fields:
+//       {"x":10,"y":20}
+//   list<T>     → [1,2,3]
+//   map<string:V> → {"k":1}
 //   Nested complex fields in structs: fully recursive sub-objects
 //
 // ptr<T> semantics (handled by visitSysSerializeCall, not here):

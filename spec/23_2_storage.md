@@ -52,6 +52,10 @@ key2\tvalue2
 ```
 
 Tab-separated lines, one per entry. Writes are atomic (tmp file + `rename`).
+A value may have any length (until 2026-12-23 one over 8 KB came back cut off
+after a restart).  A value with newlines takes several lines: a line without a tab
+continues the value before it.  A value that has a tab after a newline is therefore
+not read back whole; encode such text (e.g. as JSON).
 
 > **Note on keys:** Avoid `\t` and `\n` in keys on the native backend — they
 > are silently dropped from the persisted file (the in-memory copy still has

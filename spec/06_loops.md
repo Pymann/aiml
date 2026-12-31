@@ -65,6 +65,10 @@ ownership — a copy, as `at` gives, or a borrow (`spec/61`). Until that is deci
 **and** implemented, `while` and `iterator<T>` are the only ways to walk a
 collection, and this chapter stays the single source for loop syntax.
 
+`for_each:` and `foreach:` are not statements either; the compiler rejects them with the
+same pointer to this chapter. `spec/42_path_type.md` showed a `for_each:` over
+`io.list_dir` until 2026-12-27; it was never implemented and now reads as the index form.
+
 **Corpus note (2026-11-16).** Three documents described or used `for:` although
 it never existed: `spec/aiml_reference_guide.md` §5.2, `spec/31_db_integration.md`
 §8 and `spec/32_4_network_websockets.md` §3. All three were rewritten to the

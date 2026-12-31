@@ -32,6 +32,7 @@
 #include "src/sys/time_runtime.h"
 #include "src/sys/process_runtime.h"
 #include "src/sys/mem_runtime.h"
+#include "src/sys/lock_runtime.h"
 #include "src/core/path_runtime.h"
 #include "src/sys/yaml_runtime.h"
 #include "src/sys/json_read_runtime.h"
@@ -2923,6 +2924,9 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("sys_exe_runtime", jitSymbolAddress(&sys_exe_runtime));
 
     // Memory limit / usage
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_lock_init",     jitSymbolAddress(&aiml_lock_init));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_lock_acquire",  jitSymbolAddress(&aiml_lock_acquire));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_lock_release",  jitSymbolAddress(&aiml_lock_release));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_limit", jitSymbolAddress(&aiml_sys_mem_limit));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_sys_mem_usage", jitSymbolAddress(&aiml_sys_mem_usage));
 
@@ -3090,6 +3094,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_persist",     jitSymbolAddress(&aiml_db_kv_open_persist));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed",        jitSymbolAddress(&aiml_db_kv_open_typed));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_open_typed_persist",jitSymbolAddress(&aiml_db_kv_open_typed_persist));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_layout",            jitSymbolAddress(&aiml_db_kv_layout));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_checkpoint",       jitSymbolAddress(&aiml_db_kv_checkpoint));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_reload",           jitSymbolAddress(&aiml_db_kv_reload));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_db_kv_set",              jitSymbolAddress(&aiml_db_kv_set));
@@ -3189,6 +3194,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_new",           jitSymbolAddress(&aiml_http_map_new));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_put",           jitSymbolAddress(&aiml_http_map_put));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_get",           jitSymbolAddress(&aiml_http_map_get));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_header_put",        jitSymbolAddress(&aiml_http_header_put));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_http_header_get",        jitSymbolAddress(&aiml_http_header_get));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_len",           jitSymbolAddress(&aiml_http_map_len));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_http_map_free",          jitSymbolAddress(&aiml_http_map_free));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_http_get",               jitSymbolAddress(&aiml_http_get));
@@ -3593,6 +3600,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_vao_delete",                     jitSymbolAddress(&aiml_gl_vao_delete));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_compile_shader",                 jitSymbolAddress(&aiml_gl_compile_shader));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_load_shader",                    jitSymbolAddress(&aiml_gl_load_shader));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_failed",                  jitSymbolAddress(&aiml_gl_shader_failed));
+    llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_error",                   jitSymbolAddress(&aiml_gl_shader_error));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_use",                     jitSymbolAddress(&aiml_gl_shader_use));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_f32",             jitSymbolAddress(&aiml_gl_shader_uniform_f32));
     llvm::sys::DynamicLibrary::AddSymbol("aiml_gl_shader_uniform_i32",             jitSymbolAddress(&aiml_gl_shader_uniform_i32));

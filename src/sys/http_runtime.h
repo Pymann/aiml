@@ -139,6 +139,9 @@ char*     aiml_url_cred_pass(const AimlUrlCredential* c);
 AimlHttpMap* aiml_http_map_new(void);
 void         aiml_http_map_put(AimlHttpMap* m, const char* key, const char* val);
 char*        aiml_http_map_get(const AimlHttpMap* m, const char* key);
+/* header maps: names match in any case (RFC 9110 §5.1) */
+void         aiml_http_header_put(AimlHttpMap* m, const char* key, const char* val);
+char*        aiml_http_header_get(const AimlHttpMap* m, const char* key);
 int32_t      aiml_http_map_len(const AimlHttpMap* m);
 void         aiml_http_map_free(AimlHttpMap* m);
 

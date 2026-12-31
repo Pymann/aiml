@@ -1037,8 +1037,43 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
                   + " (spec/04_1 §7)");
         return nullptr;
     };
-    const bool fromBool  = from->isIntegerTy(1) || from->isIntegerTy(8);   // bool is stored as i8
-    const bool fromInt   = from->isIntegerTy(32) || from->isIntegerTy(64);
+    // A bool is stored as an i8, and so is a u8/i8: only the declared type tells them apart
+    // (as in string interpolation, spec/09_1 §2).  It is the operand's own type, or for
+    // `{ at: [c, i] }` the element type of a buffer/list/array variable.  Without one an i8
+    // stays a bool.  Until 2026-12-21 every i8 was a bool here, so `cast` of a byte read from a
+    // buffer<u8> to f32 gave 0.0 or 1.0 instead of the byte's value.
+    auto sourceType = [&](Expr* e) -> std::string {
+        std::string t = declaredTypeOfExpr(e);
+        if (!t.empty()) { return t; }
+        Expr* cont = nullptr;
+        if (auto* const at = dynamic_cast<AtExpr*>(e); at != nullptr) {
+            if (at->indices.size() == 1 && at->memberPath.empty()) { cont = at->container.get(); }
+        } else if (auto* const b = dynamic_cast<BinaryExpr*>(e); b != nullptr && b->op == "at") {
+            cont = b->lhs.get();
+        } else {
+            // No other case.
+        }
+        if (cont == nullptr) { return ""; }
+        const std::string ct = declaredTypeOfExpr(cont);
+        if (ct.empty() || ct.back() != '>') { return ""; }
+        for (const char* const pre : {"buffer<", "list<", "dyn_array<"}) {
+            const std::string p(pre);
+            if (ct.rfind(p, 0) == 0) { return ct.substr(p.size(), ct.size() - p.size() - 1); }
+        }
+        if (ct.rfind("array<", 0) == 0) {
+            std::string inner = ct.substr(6, ct.size() - 7);
+            const size_t comma = inner.rfind(',');
+            if (comma != std::string::npos) { inner = inner.substr(0, comma); }
+            while (!inner.empty() && inner.back() == ' ') { inner.pop_back(); }
+            return inner;
+        }
+        return "";
+    };
+    const std::string srcTy = from->isIntegerTy() && !from->isIntegerTy(1) ? sourceType(bin->lhs.get()) : "";
+    const bool srcUnsigned = srcTy == "u8" || srcTy == "u16" || srcTy == "u32" || srcTy == "u64";
+    const bool byteInt   = from->isIntegerTy(8) && (srcTy == "u8" || srcTy == "i8");
+    const bool fromBool  = from->isIntegerTy(1) || (from->isIntegerTy(8) && !byteInt);   // bool is stored as i8
+    const bool fromInt   = from->isIntegerTy(32) || from->isIntegerTy(64) || from->isIntegerTy(16) || byteInt;
     const bool fromFloat = from->isFloatTy() || from->isDoubleTy();
 
     // float → integer: the same conversion as every store path (coerceFloatToIntegral)
@@ -1049,7 +1084,8 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
     if (to == "i32" || to == "i64") {
         llvm::Type* const dst = (to == "i32") ? bld.getInt32Ty() : bld.getInt64Ty();
         if (fromBool)  { return ctx.ir_gen->wrap(bld.CreateZExt(val, dst, "cast_b2i")); }
-        if (fromInt)   { return ctx.ir_gen->wrap(bld.CreateSExtOrTrunc(val, dst, "cast_i2i")); }
+        if (fromInt)   { return ctx.ir_gen->wrap(srcUnsigned ? bld.CreateZExtOrTrunc(val, dst, "cast_u2i")
+                                                             : bld.CreateSExtOrTrunc(val, dst, "cast_i2i")); }
         if (fromFloat) { return floatToInt(dst); }
         return unsupported();
     }
@@ -1062,7 +1098,8 @@ IRValue* Compiler::visitCast(BinaryExpr* bin) {
             llvm::Value* const one = bld.CreateICmpNE(val, llvm::ConstantInt::get(from, 0), "cast_b_nz");
             return ctx.ir_gen->wrap(bld.CreateUIToFP(one, dst, "cast_b2f"));
         }
-        if (fromInt)   { return ctx.ir_gen->wrap(bld.CreateSIToFP(val, dst, "cast_i2f")); }
+        if (fromInt)   { return ctx.ir_gen->wrap(srcUnsigned ? bld.CreateUIToFP(val, dst, "cast_u2f")
+                                                             : bld.CreateSIToFP(val, dst, "cast_i2f")); }
         if (from == dst) { return src; }
         if (fromFloat) { return ctx.ir_gen->wrap(from->isDoubleTy()
                                ? bld.CreateFPTrunc(val, dst, "cast_f2f_t")

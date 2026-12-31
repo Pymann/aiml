@@ -267,6 +267,9 @@ namespace AIML {
             std::map<std::string, Symbol> globals;
             // Builtin function dispatch (sys, io, time)
             std::map<std::string, FuncHandler> builtinFuncs;
+            // Those of them that take no arguments: the handler never looks at any, so a
+            // call with arguments must be refused at the call site (spec/23).
+            std::set<std::string> noArgFuncs;
         };
         
     CompilerContext(llvm::LLVMContext& ctx, llvm::Module& mod, llvm::IRBuilder<>& b)

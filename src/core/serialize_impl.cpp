@@ -1,9 +1,9 @@
 // serialize_impl.cpp — yyjson-based serialization for AIML
 // Format:
 //   Primitives / Enums  → plain string ("42", "true", "hello")
-//   Structs/Classes     → {"__type":"T","f1":v1,...}
-//   list<T>             → {"__type":"list<T>","values":[...]}
-//   map<string:V>       → {"__type":"map<string:V>","entries":{"k":v,...}}
+//   Structs/Classes     → {"f1":v1,...}
+//   list<T>             → [...]
+//   map<string:V>       → {"k":v,...}
 //   Nested fields       → fully recursive (struct-in-struct, list-in-struct, etc.)
 //   ptr<T>              → handled by caller (auto-deref on serialize, auto-malloc on deser)
 //   any/chan/lock/...   → caller must call isSerializable() and emit a compiler error
@@ -67,7 +67,7 @@ static llvm::Type* i8pT (CompilerContext& c){ return i8T(c)->getPointerTo(); }
 
 // ─── lazy write-API declarations ──────────────────────────────────────────────
 static llvm::Function* gJwNew    (CompilerContext& c){return c.getFunction("aiml_jw_new",    ptrT(c),{});}
-static llvm::Function* gJwSetTyp (CompilerContext& c){return c.getFunction("aiml_jw_set_type",voidT(c),{ptrT(c),i8pT(c)});}
+static llvm::Function* gJwNewArr (CompilerContext& c){return c.getFunction("aiml_jw_new_arr",ptrT(c),{});}
 static llvm::Function* gJwSetI32 (CompilerContext& c){return c.getFunction("aiml_jw_set_i32",voidT(c),{ptrT(c),i8pT(c),i32T(c)});}
 static llvm::Function* gJwSetI64 (CompilerContext& c){return c.getFunction("aiml_jw_set_i64",voidT(c),{ptrT(c),i8pT(c),i64T(c)});}
 static llvm::Function* gJwSetF32 (CompilerContext& c){return c.getFunction("aiml_jw_set_f32",voidT(c),{ptrT(c),i8pT(c),f32T(c)});}
@@ -94,6 +94,9 @@ static llvm::Function* gJsonStyleFmt(CompilerContext& c){return c.getFunction("a
 
 // ─── lazy read-API declarations ───────────────────────────────────────────────
 static llvm::Function* gJrParse    (CompilerContext& c){return c.getFunction("aiml_jr_parse",ptrT(c),{i8pT(c)});}
+static llvm::Function* gJrRootObj  (CompilerContext& c){return c.getFunction("aiml_jr_root_object",voidT(c),{ptrT(c)});}
+static llvm::Function* gJrRootList (CompilerContext& c){return c.getFunction("aiml_jr_root_list",voidT(c),{ptrT(c)});}
+static llvm::Function* gJrRootMap  (CompilerContext& c){return c.getFunction("aiml_jr_root_map",voidT(c),{ptrT(c)});}
 static llvm::Function* gJrSub      (CompilerContext& c){return c.getFunction("aiml_jr_sub",ptrT(c),{ptrT(c),i8pT(c)});}
 static llvm::Function* gJrFree     (CompilerContext& c){return c.getFunction("aiml_jr_free",voidT(c),{ptrT(c)});}
 static llvm::Function* gJrArrLen   (CompilerContext& c){return c.getFunction("aiml_jr_arr_len",i32T(c),{ptrT(c),i8pT(c)});}
@@ -546,7 +549,6 @@ static llvm::Function* emitSerializeStruct(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(entry);
 
     llvm::Value* const writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
-    static_cast<void>(ctx.builder.CreateCall(gJwSetTyp(ctx),{writer,ctx.builder.CreateGlobalString(typeName,"tn")}));
     emitWriteStructFields(ctx,writer,fn->getArg(0),typeName);
     llvm::Value* const result = ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
     static_cast<void>(ctx.builder.CreateRet(result));
@@ -572,17 +574,13 @@ static llvm::Function* emitSerializeList(CompilerContext& ctx,
     auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
 
-    llvm::Value* const writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
-    static_cast<void>(ctx.builder.CreateCall(gJwSetTyp(ctx),{writer,ctx.builder.CreateGlobalString(listTn,"tn")}));
+    llvm::Value* const writer = ctx.builder.CreateCall(gJwNewArr(ctx),{},"w");
 
     llvm::Value* const sg  = ctx.builder.CreateStructGEP(listTy,fn->getArg(0),0,"sg");
     llvm::Value* const sz  = ctx.builder.CreateLoad(i32T(ctx),sg,"sz");
     llvm::Value* const dg  = ctx.builder.CreateStructGEP(listTy,fn->getArg(0),2,"dg");
     llvm::Value* const dp  = ctx.builder.CreateLoad(ptrT(ctx),dg,"dp");
-    llvm::Value* const vk  = ctx.builder.CreateGlobalString("values","vk");
-    static_cast<void>(ctx.builder.CreateCall(gJwArrBgn(ctx),{writer,vk}));
     emitWriteListElementsIntoWriter(ctx, writer, dp, sz, elemTn, fn, "sl_el");
-    static_cast<void>(ctx.builder.CreateCall(gJwArrEnd(ctx),{writer}));
     llvm::Value* const result=ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
     static_cast<void>(ctx.builder.CreateRet(result));
 
@@ -617,7 +615,6 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(entry);
 
     llvm::Value* const writer = ctx.builder.CreateCall(gJwNew(ctx),{},"w");
-    static_cast<void>(ctx.builder.CreateCall(gJwSetTyp(ctx),{writer,ctx.builder.CreateGlobalString(mapTn,"tn")}));
 
     llvm::Value* const cg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),0,"sg");
     llvm::Value* const cap = ctx.builder.CreateLoad(i32T(ctx),cg,"size");
@@ -625,8 +622,6 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
     llvm::Value* const kp  = ctx.builder.CreateLoad(ptrT(ctx),kg,"kp");
     llvm::Value* const vg  = ctx.builder.CreateStructGEP(mapTy,fn->getArg(0),4,"vg");
     llvm::Value* const vp  = ctx.builder.CreateLoad(ptrT(ctx),vg,"vp");
-    llvm::Value* const ek  = ctx.builder.CreateGlobalString("entries","ek");
-    static_cast<void>(ctx.builder.CreateCall(gJwObjBgn(ctx),{writer,ek}));
 
     llvm::BasicBlock* const ph = ctx.builder.GetInsertBlock();
     llvm::BasicBlock* const lc = llvm::BasicBlock::Create(ctx.context,"lc",fn);
@@ -673,7 +668,6 @@ static llvm::Function* emitSerializeMap(CompilerContext& ctx,
     idx->addIncoming(ni,se);
     static_cast<void>(ctx.builder.CreateBr(lc));
     ctx.builder.SetInsertPoint(le);
-    static_cast<void>(ctx.builder.CreateCall(gJwObjEnd(ctx),{writer}));
     llvm::Value* const result=ctx.builder.CreateCall(gJwDone(ctx),{writer},"json");
     static_cast<void>(ctx.builder.CreateRet(result));
 
@@ -1174,6 +1168,7 @@ static llvm::Function* emitDeserializeStruct(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(entry);
 
     llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    static_cast<void>(ctx.builder.CreateCall(gJrRootObj(ctx),{reader}));
     llvm::Function* const mallocFn = ctx.getFunction("malloc",ptrT(ctx),{szT(ctx)});
     const uint64_t sz = ctx.module().getDataLayout().getTypeAllocSize(st);
     llvm::Value* const heap = ctx.builder.CreateCall(mallocFn,{llvm::ConstantInt::get(szT(ctx), sz)},"hp");
@@ -1206,6 +1201,7 @@ static llvm::Function* emitDeserializeList(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(entry);
 
     llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    static_cast<void>(ctx.builder.CreateCall(gJrRootList(ctx),{reader}));
     // spec/61 §5 (memV3): a list value is a refcounted HANDLE — the caller's
     // `decl` adopts and later releases it, so it must come from the handle
     // allocator (a bare malloc'd struct made that release read the missing
@@ -1324,6 +1320,7 @@ static llvm::Function* emitDeserializeMap(CompilerContext& ctx,
     ctx.builder.SetInsertPoint(entry);
 
     llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    static_cast<void>(ctx.builder.CreateCall(gJrRootMap(ctx),{reader}));
     // spec/61 §5 (memV3): a map value is a refcounted HANDLE (see the list case).
     llvm::Value* heap = nullptr;
     if(ctx.memV3 && ctx.isMemV3ContainerHandle(mapTn)){
@@ -1524,6 +1521,7 @@ static llvm::Function* emitDeserializeUnion(CompilerContext& ctx, const std::str
     auto* const entry = llvm::BasicBlock::Create(ctx.context,"entry",fn);
     ctx.builder.SetInsertPoint(entry);
     llvm::Value* const reader = ctx.builder.CreateCall(gJrParse(ctx),{fn->getArg(0)},"r");
+    static_cast<void>(ctx.builder.CreateCall(gJrRootObj(ctx),{reader}));
     llvm::Value* const box = emitReadUnionFromReader(ctx, reader, unionName, fn);
     static_cast<void>(ctx.builder.CreateCall(gJrFree(ctx),{reader}));
     static_cast<void>(ctx.builder.CreateRet(box));

@@ -95,7 +95,13 @@ void*   aiml_db_kv_open_typed_persist_idx(const char* name, int64_t val_size,
                                            const char* base_path,
                                            const AimlTypeNode* nodes, int32_t n_nodes,
                                            int32_t index_dump);
+// spec/31 §7: tells a persistent Kv the layout of its value type (called once after the open;
+// `table` is Compiler::kvLayoutTable).  Keeps it next to the records and makes records of
+// older layouts readable.
+void    aiml_db_kv_layout(void* kv_ptr, const AimlTypeNode* nodes, int32_t n_nodes,
+                          const uint8_t* table, int32_t table_len);
 int32_t aiml_db_kv_checkpoint(void* kv_ptr);  // compact WAL to current state
+char*   aiml_db_write_error(void);            // browser: why the last write failed, "" = it did not
 void    aiml_db_kv_reload(void* kv_ptr);      // re-read WAL from disk (cross-process sync)
 void    aiml_db_kv_set(void* kv_ptr, const char* key, const void* val, int64_t val_size);
 void*   aiml_db_kv_get(void* kv_ptr, const char* key);

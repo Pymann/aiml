@@ -22,9 +22,9 @@ AionDB eliminates this boundary entirely:
   store keeps ownership.
 - **Type safety without mapping**: Because the compiler knows the AIML class `Entity`,
   you don't need to write an ORM. The class *is* the schema.
-- **Schema evolution for free**: When a class is updated from `version: 1` to `version: 2`
-  (appending a new field), AionDB detects this automatically and
-  migrates existing pages — no downtime, no migration script.
+- **Schema evolution**: When a value type gets new fields at its end, records of a
+  persistent `Kv` that were written before stay readable; the new fields get their
+  default — no migration script (§7).
 - **Versioning built in**: Each row can optionally carry a timestamp,
   which enables "time-travel" queries: "What did the database look like 500 frames ago?"
 
@@ -1118,7 +1118,8 @@ start of the next checkpoint.
 #### 6.3.1 Compaction on grow (automatic)
 
 The WAL is append-only: every `set` of an existing key and every `delete`
-leaves dead bytes behind.  A process that keeps overwriting a few keys — a game
+leaves dead bytes behind.  (A `set` with exactly the stored value writes nothing,
+for typed and for string values: no log entry, no new record in the browser.)  A process that keeps overwriting a few keys — a game
 server saving its match states on every move — grows its WAL, and with it the
 **resident set** (the WAL is mmap'd), without bound until somebody calls
 `db.checkpoint`.  Measured in 9rooms (2026-12-09): 16 matches, ~13 MB per minute,
@@ -1571,7 +1572,8 @@ In addition, the WAL header (§6.8) carries `flags` (typed) and `val_size` of th
 **creating** open.  When an existing file is opened, both are compared with
 what is requested; a deviation is **reported, but not** turned into an
 abort -- an appended field (§7, schema evolution) changes `val_size`
-legitimately, and the blob fingerprint then says what to do on read.
+legitimately.  With a stored layout (`<name>.kvlayout`, §7) this message is dropped: the
+layout says exactly what has changed.
 
 **Where the rule bites.**  For a global, name and type are on *one* line:
 
@@ -1604,44 +1606,117 @@ compiler error, not a word at runtime, a record read as something foreign.  Foun
 2026-11-11 in datacreatures (an aborted repository pilot), reproduced in
 `tests/kv_typ_divergenz/`.
 
+### 6.11 Persistent `Kv` in the browser (wasm32)
+
+`db.open_kv(name, {persist: true})` keeps its data in the browser as well: across a
+reload of the page and a restart of the app (WebView included).  The program does
+not change; what lies underneath does.
+
+**Why not the WAL file.**  Natively the kernel writes the pages of the `MAP_SHARED`
+mapping back.  Emscripten's `mmap` is a private copy and its file system lives in
+memory: the store worked and was empty after the next start.
+
+**Backing.**  IndexedDB, database `aiondb`, one entry per key (`[store, key]`, where
+`store` is the resolved directory plus name, §6.4).  The WAL image stays in the wasm
+heap, so §6.7 (pointer lifetime) and every read path are unchanged.  A `set` writes
+exactly one entry, however large the store is.  There is no `.kvwal`, no dump
+(`index_dump` is ignored) and nothing to compact.
+
+| Call | In the browser |
+|---|---|
+| `db.open_kv(..., {persist: true})` | reads the whole store; **suspends** the program |
+| `set` / `set_blob` / `delete` / `clear` | changes the image at once, queues the change |
+| `db.checkpoint` | waits until everything queued is durable; `0`, or `-1` if the browser refused.  **Suspends** |
+| `db.reload_kv` | waits for the queue, then reads again (another tab may have written).  **Suspends** |
+| `db.kv_evict` | drops decoded values only |
+| `db.write_error` | text of the last refused write or open, `""` if the last one succeeded |
+
+**When is a write durable.**  Queued changes are handed to the browser as soon as the
+program gives control back, at the latest at the end of the frame, and when the page
+is hidden or left.  From there the browser needs a few milliseconds; a page that is
+destroyed within them loses that last transaction.  All changes made without giving control back form **one**
+IndexedDB transaction, across all stores: after a crash either all of them are there
+or none.  Whoever must know waits with `db.checkpoint`.
+
+**A refused write** (`QuotaExceededError`: the device is full) loses nothing in the
+running program: the changes stay queued and are tried again every 5 seconds and
+with every further change.  `db.write_error` says so without waiting, so that a
+program can ask after saving and tell its user.  Natively it is always `""`.
+
+**No IndexedDB** (node, some private modes): the store is unavailable as with an
+unreadable WAL.  Reads are empty, writes are refused with a message, `db.write_error`
+names the reason.
+
+**Limits.**  The program links with `-sASYNCIFY=1`; without it the link fails.  The
+whole store is held in memory.  `Store<T>`, `VecStore` and `TimeSeries` with
+`persist: true` have no browser backing: opening one says so on stderr, and its data
+ends with the page.  `db.tx_*` is not part of the wasm runtime.
+
+Tests: `tests/test_db_web_kv.aiml`, in a browser with `tests/wasm/db_web/`.
+
 ---
 
-## 7. Schema Evolution — Integration with Hot-Reload
+## 7. Schema Evolution — Records of an Older Version
 
-The most powerful feature of AionDB is the seamless integration with the
-**class versioning system** from Chapter 30.
-
-When a class is updated from `version: 1` to `version: 2`
-(new field added — always **append only**, never remove or reorder fields),
-AionDB detects this automatically on the next store open:
+A value type grows.  Records of a **persistent `Kv`** that were written before stay
+readable as long as the type only changes in one way: **new fields at the end** (append
+only — never remove, reorder, rename or retype).
 
 ```aiml
-# Program v1 — Entity has 3 fields:
-- class:
-    name: Entity
+# Program v1:
+- model:
+    name: Zone
     version: 1
-    members:
-      - [id,    i32]
-      - [pos_x, f32]
-      - [hp,    i32]
+    fields:
+      - [zone_id, string]
+      - [plants,  list<Plant>]
 
-# Program v2 — Entity gets a new field (append only!):
-- class:
-    name: Entity
+# Program v2:
+- model:
+    name: Zone
     version: 2
-    members:
-      - [id,       i32]
-      - [pos_x,    f32]
-      - [hp,       i32]
-      - [mana,     i32]   # NEW — patched into existing rows with default value 0
+    fields:
+      - [zone_id, string]
+      - [plants,  list<Plant>]
+      - [mood,    string, "still", { version: 2 }]   # NEW: old records read as "still"
 ```
 
-AionDB compares the schema registry (Chapter 30.1) with the stored schema of the page.
-If it detects a higher version with new fields, it applies **in-place migration**:
+- **F31-7-1** This holds at every level: for the value type itself, for elements of a
+  `list`, values of a `map`, nested models and `ptr<T>` targets.  Several versions may lie
+  between record and program, and one store may hold records of all of them.
+- **F31-7-2** A new field gets what a fresh instance has: its declared default, else zero,
+  `""`, an empty container, `null` for a `ptr<T>`; a new nested model exists and has its own
+  defaults.  A default that is no constant reads as zero (as in F29-16).
+- **F31-7-3** AionDB recognises new fields by itself.  `version:` of the type and
+  `{ version: N }` of a field document the change for the reader; they decide nothing here.
+- **F31-7-4** Anything else is **refused loudly**, never guessed: the message names the
+  field, the read yields an empty record (`get_copy_at` → -1), and the stored record stays
+  as it is.  Do not write such an empty record back.  Also refused is a type that contains
+  itself through `ptr<T>`, as soon as it changes at all.
+- **F31-7-5** A field that was *only* renamed keeps its value: records do not name their
+  fields.  The open warns, because two exchanged fields of the same type look the same.
+- **F31-7-6** For everything F31-7-4 refuses, declare the old form under another name, open
+  the old store with it and write the records into a new store.
 
-1. All existing rows already have space reserved for new fields via the `padded_size` system.
-2. AionDB writes the default value of the new field into the padding area.
-3. From that point on, `p.mana` reads the correct value — no migration scripts, no downtime.
+**How it works.**  A record is a sequence of values without names, so it can only be read
+with the layout it was written with.  The open therefore stores the layout (fields, types)
+of the value type next to the records: natively in **`<name>.kvlayout`**, in the browser in
+an IndexedDB store of its own (§6.11).  Every record of a type with strings or containers
+carries the fingerprint of its layout; if it is not the current one, the record is brought
+into the current form while it is read.  On disk it stays as it is until the next `set`, a
+checkpoint copies it unchanged.  A type of plain numbers has no fingerprint in its records:
+they are rewritten once, at the first open with the new version.  The same happens when a
+type of plain numbers gets its first string or container.
+
+**Limits.**
+
+- `<name>.kvlayout` belongs to the data: copy and back it up together with `<name>.kvwal`.
+- Layouts are stored since this chapter was implemented (2026-12-23).  A store written by an
+  older build gets its layout when a build that knows them opens it with the **unchanged**
+  type; do that before the type grows.
+- The layout depends on the pointer size: files are not exchanged between 32 and 64 bit.
+- `Store<T>`, `VecStore` and `TimeSeries<T>` do not take part.
+- An older program cannot read records of a newer one (F31-7-4: a field is gone).
 
 ---
 

@@ -289,6 +289,14 @@ void main() {
 
 On compile/link error → exception `gl.ShaderError` with the GLSL info log as the message.
 
+`gl.ShaderError` is a built-in exception (child of `Exception`, field `message`).  The message
+names the stage ("vertex shader compile error: …", "fragment shader compile error: …",
+"shader link error: …") followed by the driver's info log; `gl.load_shader` throws it too
+when a shader file cannot be read.  The same on the native and the wasm32 path.  On wasm32 a
+`catch` needs the link flag `-fexceptions` (spec/22); without it every exception, this one
+included, aborts the program.  (Until 2026-12-21 the log only went to stderr and the call
+returned null: the program ran on and drew black.)
+
 ### 4.2 Load from File
 
 ```aiml

@@ -1,0 +1,12 @@
+# SPEC: 23_system
+# spec/23: a builtin without parameters refuses arguments.  `sys.env("HOME")` used to
+# compile, drop the name and hand out the whole map — here the comparison was simply
+# never true, and nobody was told.
+# Expected exit code: 1
+
+- def:
+    name: main
+    return: i32
+    body:
+      - if: { condition: { eq: [{ call: [sys.env, "HOME"] }, "1"] }, then: [{ return: 2 }] }
+      - return: 0

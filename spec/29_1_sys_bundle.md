@@ -77,7 +77,7 @@ Why two chunks? Correctly identified:
 
 # data_chunk contains (serialized state):
 - decl: [p, Payload]
-- set: [p, { call: [sys.deserialize, '{"__type":"Payload","id":42}', "Payload"] }]
+- set: [p, { call: [sys.deserialize, '{"id":42}', "Payload"] }]
 
 # start_call:
 '{"call": ["worker_task", "p"]}'

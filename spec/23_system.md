@@ -197,7 +197,14 @@ superfluous; what was missing was the error message.
 # `map<string, string>` is a compile error)
 - decl: [current_env, map<string:string>]
 - set: [current_env, sys.env]
+- decl: [home, string, { call: [current_env.get, "HOME"] }]   # null if it is not set
 ```
+
+`sys.env` takes no arguments and goes into nothing but a `map<string:string>`; both are
+compile errors since 2026-12-27.  Before, `{ call: [sys.env, "HOME"] }` dropped the name,
+and a `string` that received the map printed garbage.  The first rule holds for every
+builtin without parameters (`time.now`, `path.cwd`, `sys.json_error`, …):
+`'path.cwd' takes no arguments, got 1.`
 
 
 ## 4.1 Host parallelism — `core_count`, `logical_thread_count`, `quota_thread_count`

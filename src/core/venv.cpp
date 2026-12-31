@@ -5,6 +5,7 @@
 #include "../sys/sha256.h"
 #include "../sys/http_runtime.h"
 #include "venv.h"
+#include "venv_lock.h"
 
 #include <array>
 #include <dlfcn.h>
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <vector>
 
@@ -66,6 +68,15 @@ fs::path ownImage() {
     std::string name = info.dli_fname;
     std::error_code ec;
     fs::path p = fs::canonical(name.rfind('/', 0) == 0 ? name : std::string("/proc/self/exe"), ec);
+    if (ec) {
+        // An update may have replaced the file since this process started; its place is the same.
+        static const std::string kGone = " (deleted)";
+        std::string was = fs::read_symlink("/proc/self/exe", ec).string();
+        if (!ec && was.size() > kGone.size() && was.compare(was.size() - kGone.size(), kGone.size(), kGone) == 0) {
+            was.resize(was.size() - kGone.size());
+            p = fs::canonical(was, ec);
+        }
+    }
     return ec ? fs::path() : p;
 }
 
@@ -433,9 +444,9 @@ bool resolveFiles(const fs::path& srcDir, const Manifest& man, std::vector<detai
             const std::string rel = norm.generic_string();
             // The two files that say what the venv is and whom it trusts are nobody's to bring.
             if (climbs(f.second) || rel.empty() || rel == "." || rel.back() == '/' || rel == "env" ||
-                rel == "kontor.env") {
-                err = "aiml.tool.json: \"to\": \"" + entry.second + "\" — a file goes inside the venv, and env "
-                      "and kontor.env are the venv's own (spec/68 F68-54a)";
+                rel == "kontor.env" || rel == ".lock" || rel.rfind(".lock/", 0) == 0) {
+                err = "aiml.tool.json: \"to\": \"" + entry.second + "\" — a file goes inside the venv, and env, "
+                      "kontor.env and .lock are the venv's own (spec/68 F68-54a)";
                 return false;
             }
             const auto claim = targets.emplace(rel, f.first.string());
@@ -741,6 +752,8 @@ int32_t cmdList(const fs::path& root) {
 }
 
 int32_t cmdRemove(const fs::path& root, const std::string& name) {
+    const VenvChange change(root, "aiml venv remove " + name);
+    if (!change.ok()) { return fail(change.why()); }
     fs::path recAt = recordFile(root);
     Records recs = readRecords(recAt);
     auto it = recs.find(name);
@@ -866,11 +879,11 @@ bool httpCall(const std::string& method, const std::string& url, const fs::path&
     if (req == nullptr) { err = "cannot build a request for " + url; return false; }
     const std::string token = kontorAuth ? kontorToken() : std::string();   // never to another host
     if (!token.empty()) {
-        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
+        aiml_http_header_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), "Authorization",
                           ("Bearer " + token).c_str());
     }
     for (const auto& h : headers) {
-        aiml_http_map_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), h.first.c_str(), h.second.c_str());
+        aiml_http_header_put(static_cast<AimlHttpMap*>(aiml_http_client_get_headers(req)), h.first.c_str(), h.second.c_str());
     }
     if (!bodyFile.empty()) { aiml_http_client_set_body_file(req, bodyFile.string().c_str()); }
     if (!toFile.empty()) { aiml_http_client_set_download_to(req, toFile.string().c_str()); }
@@ -1204,6 +1217,11 @@ int32_t cmdInstall(const fs::path& root, const std::string& name, const std::str
             }
         }
     }
+
+    // From here to the end the venv is this command's alone (F68-201); the build above only used it.
+    const VenvChange change(root, "aiml venv install " + name);
+    if (!change.ok()) { return fail(change.why()); }
+    recs = readRecords(recAt);                               // another install may have ended meanwhile
 
     // Collect what will be placed before touching the venv, so a missing
     // build output is found before the old copy is gone.
@@ -1958,6 +1976,13 @@ int32_t cmdAssetInstall(const fs::path& root, const std::string& name, const std
     // (a successful remove sets it to 0) and the message would read "Success" for a failure.
     if (ec) { std::string why = ec.message(); std::error_code e2; fs::remove_all(incoming, e2);
               return fail("cannot copy the package into " + root.string() + ": " + why); }
+    const VenvChange change(root, "aiml venv asset install " + name);
+    if (!change.ok()) {
+        std::error_code e2;
+        fs::remove_all(incoming, e2);
+        return fail(change.why());
+    }
+    recs = readAssetRecords(recAt);
     fs::create_directories(assetDir(root), ec);
     const bool hadOld = fs::exists(target, ec);
     if (hadOld) {
@@ -1999,6 +2024,8 @@ int32_t cmdAssetList(const fs::path& root) {
 }
 
 int32_t cmdAssetRemove(const fs::path& root, const std::string& name) {
+    const VenvChange change(root, "aiml venv asset remove " + name);
+    if (!change.ok()) { return fail(change.why()); }
     fs::path recAt = assetRecordFile(root);
     AssetRecords recs = readAssetRecords(recAt);
     auto it = recs.find(name);
@@ -2421,6 +2448,10 @@ int32_t cmdPublishOci(const fs::path& root, const std::string& kontorUrl, std::v
             it.disable_recursion_pending();
             continue;
         }
+        if (it.depth() == 0 && it->path().filename() == ".lock") {   // F68-200
+            it.disable_recursion_pending();
+            continue;
+        }
         // F68-182: kontor.env holds a token.  It never goes into an image, under no name a copy
         // or an editor gives it either.
         if (it.depth() == 0 && it->path().filename().string().find("kontor.env") != std::string::npos) {
@@ -2796,6 +2827,10 @@ int32_t cmdUpdate(const fs::path& root, const std::string& wantVersion, const st
         return fail(archive.string() + ": lib/aiml.version says '" + says + "', not " + tag + " (F68-132)");
     }
 
+    // Fetched and checked; from here to the end the venv is this command's alone (F68-201).
+    const VenvChange change(root, "aiml venv update to " + tag);
+    if (!change.ok()) { return fail(change.why()); }
+
     // F68-133: what is replaced — bin/aiml and the files directly in lib/ and lib/wasm32/.
     std::vector<std::string> files = {"bin/aiml"};
     for (const char* sub : {"lib", "lib/wasm32"}) {
@@ -2913,14 +2948,32 @@ int32_t cmdActivate() {
 
 }  // namespace
 
+// F68-200: after a change this process still is the old compiler; the new one takes over, with
+// the same arguments.  Comes back only when it cannot be started.
+static void startAgain(const fs::path& aiml) {
+    std::ifstream in("/proc/self/cmdline", std::ios::binary);
+    std::vector<std::string> args;
+    std::string one;
+    while (std::getline(in, one, '\0')) { args.push_back(one); }
+    if (args.empty()) { return; }
+    std::vector<char*> argv;
+    for (std::string& a : args) { argv.push_back(a.data()); }
+    argv.push_back(nullptr);
+    static_cast<void>(execv(aiml.c_str(), argv.data()));
+}
+
 // F68-185: an aiml in a venv gives itself — and with that everything it starts — the venv's
 // environment.  Another venv's is replaced as a whole; in its own, what the caller set stays.
 void enterOwnVenv() {
     const char* const v = std::getenv("AIML_VENV");
     gStartVenv = v != nullptr ? v : "";
     const std::string root = ownRoot();
-    if (root.empty()) { return; }
     std::error_code ec;
+    // F68-200: an aiml from elsewhere uses the venv AIML_VENV names (its packages, its library).
+    const bool named = root.empty() && !gStartVenv.empty() && isVenv(gStartVenv);
+    const bool waited = useVenv(named ? fs::canonical(gStartVenv, ec) : fs::path(root));
+    if (root.empty()) { return; }
+    if (waited) { startAgain(fs::path(root) / "bin" / "aiml"); }
     const bool other = !gStartVenv.empty() && !fs::equivalent(gStartVenv, root, ec);
     const char* const a = std::getenv("AIML");
     const std::string compiler = a != nullptr ? a : "";
@@ -3035,6 +3088,11 @@ int32_t createVenv(const fs::path& root, const std::string& runtimeArg) {
             ? "no libaiml.so next to " + exe.string() + "; name it with --runtime <libaiml.so>"
             : "--runtime " + runtimeArg + ": no such file");
     }
+
+    // F68-201: a venv that is there already may be in use.
+    std::unique_ptr<VenvChange> change;
+    if (isVenv(root)) { change = std::make_unique<VenvChange>(root, "aiml venv create " + root.string()); }
+    if (change != nullptr && !change->ok()) { return fail(change->why()); }
 
     fs::create_directories(root / "bin", ec);
     if (!ec) { fs::create_directories(root / "lib" / "aiml", ec); }

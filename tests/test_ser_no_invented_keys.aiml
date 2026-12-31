@@ -1,0 +1,104 @@
+# SPEC: 29_serialize
+# spec/29 §5.2, F29-13/25/27: sys.serialize writes the value and nothing else.
+#   - a list is an array, a map the object of its entries, a model the object of its
+#     fields: no `values`, `entries` or `__type` around them
+#   - the wrappers written until 2026-12-27 are still read
+#   - the wrong kind at the root is reported, not read as an empty value
+# Expected exit code: 0
+
+- import: "tests/_cross/check.aiml"
+
+- model:
+    name: SerPoint
+    fields:
+      - [posx, i32, 0]
+      - [posy, i32, 0]
+
+# Fields named like the old wrapper keys.
+- model:
+    name: SerNamed
+    fields:
+      - [name, string, ""]
+      - [values, list<i32>]
+      - [entries, map<string:i32>]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [chk, ptr<Checker>, { new: Checker }]
+      - decl: [bare, JsonStyle]
+      - set: [bare.bare, 1]
+      - decl: [lean, JsonStyle]
+      - set: [lean.skip_empty, 1]
+
+      # ── writing ──
+      - decl: [nums, list<i32>, [1, 2, 3]]
+      - call: [chk.expect_s, "list", { call: [sys.serialize, nums] }, "[1,2,3]"]
+      - call: [chk.expect_s, "list bare", { call: [sys.serialize, nums, bare] }, "[1,2,3]"]
+      - decl: [none, list<string>]
+      - call: [chk.expect_s, "empty list", { call: [sys.serialize, none] }, "[]"]
+      - call: [chk.expect_s, "empty list, skip_empty", { call: [sys.serialize, none, lean] }, "[]"]
+      - decl: [ages, map<string:i32>]
+      - call: [chk.expect_s, "empty map", { call: [sys.serialize, ages] }, "{}"]
+      - call: [ages.set, "ann", 7]
+      - call: [ages.set, "entries", 8]
+      - call: [chk.expect_s, "map", { call: [sys.serialize, ages] }, "{\"ann\":7,\"entries\":8}"]
+      - decl: [spot, SerPoint]
+      - set: [spot.posx, 4]
+      - call: [chk.expect_s, "model", { call: [sys.serialize, spot] }, "{\"posx\":4,\"posy\":0}"]
+      - decl: [spots, list<SerPoint>]
+      - call: [spots.push, spot]
+      - call: [chk.expect_s, "list of models", { call: [sys.serialize, spots] }, "[{\"posx\":4,\"posy\":0}]"]
+      - decl: [grid, list<list<i32>>]
+      - call: [grid.push, nums]
+      - call: [chk.expect_s, "list of lists", { call: [sys.serialize, grid] }, "[[1,2,3]]"]
+
+      # ── and back ──
+      - decl: [ages_text, string, { call: [sys.serialize, ages] }]
+      - decl: [ages_back, map<string:i32>, { call: [sys.deserialize, ages_text, "map<string:i32>"] }]
+      - call: [chk.expect_s, "map read clean", { call: [sys.json_error] }, ""]
+      - call: [chk.expect_i, "both entries", ages_back.len, 2]
+      - call: [chk.expect_i, "an entry named entries", { call: [ages_back.get, "entries"] }, 8]
+      - decl: [spots_text, string, { call: [sys.serialize, spots] }]
+      - decl: [spots_back, list<SerPoint>, { call: [sys.deserialize, spots_text, "list<SerPoint>"] }]
+      - decl: [first, SerPoint, { at: [spots_back, 0] }]
+      - call: [chk.expect_i, "model from the list", first.posx, 4]
+
+      # ── the old wrappers ──
+      - decl: [old_list, list<i32>, { call: [sys.deserialize, "{\"__type\":\"list<i32>\",\"values\":[4,5]}", "list<i32>"] }]
+      - call: [chk.expect_i, "old list", old_list.len, 2]
+      - decl: [old_none, list<i32>, { call: [sys.deserialize, "{\"__type\":\"list<i32>\"}", "list<i32>"] }]
+      - call: [chk.expect_i, "old empty list", old_none.len, 0]
+      - call: [chk.expect_s, "old empty list is clean", { call: [sys.json_error] }, ""]
+      - decl: [old_map, map<string:i32>, { call: [sys.deserialize, "{\"entries\":{\"k\":6}}", "map<string:i32>"] }]
+      - call: [chk.expect_i, "old map", { call: [old_map.get, "k"] }, 6]
+      - decl: [old_blank, map<string:i32>, { call: [sys.deserialize, "{\"__type\":\"map<string:i32>\",\"entries\":{}}", "map<string:i32>"] }]
+      - call: [chk.expect_i, "old empty map", old_blank.len, 0]
+      - decl: [old_spot, SerPoint, { call: [sys.deserialize, "{\"__type\":\"SerPoint\",\"posx\":9,\"posy\":1}", "SerPoint"] }]
+      - call: [chk.expect_i, "old model", old_spot.posx, 9]
+      - call: [chk.expect_s, "old model is clean", { call: [sys.json_error] }, ""]
+
+      # ── the wrong kind at the root (F29-25) ──
+      - decl: [bad_list, list<i32>, { call: [sys.deserialize, "{\"some\":1}", "list<i32>"] }]
+      - call: [chk.expect_s, "object for a list", { call: [sys.json_error] }, "$: expected an array, got an object"]
+      - call: [chk.expect_i, "reads empty", bad_list.len, 0]
+      - decl: [bad_map, map<string:i32>, { call: [sys.deserialize, "[1]", "map<string:i32>"] }]
+      - call: [chk.expect_s, "array for a map", { call: [sys.json_error] }, "$: expected an object, got an array"]
+      - call: [chk.expect_i, "map reads empty", bad_map.len, 0]
+      - decl: [bad_spot, SerPoint, { call: [sys.deserialize, "[1]", "SerPoint"] }]
+      - call: [chk.expect_s, "array for a model", { call: [sys.json_error] }, "$: expected an object, got an array"]
+      - call: [chk.expect_i, "model reads defaults", bad_spot.posx, 0]
+      - decl: [bad_elem, list<i32>, { call: [sys.deserialize, "[1,\"two\"]", "list<i32>"] }]
+      - call: [chk.expect_s, "wrong element", { call: [sys.json_error] }, "$[1]: expected a number, got a string"]
+      - call: [chk.expect_i, "element count", bad_elem.len, 2]
+
+      # ── a model whose fields are called values and entries ──
+      - decl: [named, SerNamed, { call: [sys.deserialize, "{\"name\":\"ok\"}", "SerNamed"] }]
+      - call: [chk.expect_s, "missing fields are no finding", { call: [sys.json_error] }, ""]
+      - call: [chk.expect_i, "entries stays empty", named.entries.len, 0]
+      - call: [chk.expect_i, "values stays empty", named.values.len, 0]
+
+      - if: { condition: { gt: [chk.fails, 0] }, then: [{ print: ["FAIL ser_no_invented_keys (${chk.fails})"] }, { return: 1 }] }
+      - print: ["PASS ser_no_invented_keys"]
+      - return: 0

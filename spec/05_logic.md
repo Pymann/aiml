@@ -30,6 +30,14 @@ The short form is equivalent to the canonical form and is an official part of th
 The first element of the list is the condition (any expression that yields a truth value).
 The second element (`true`) is a mandatory placeholder with no semantic meaning.
 
+The condition may be a map (`{ lt: [x, y] }`, `{ call: [obj.ready] }`) or a bare scalar: a
+variable or member (`if: [flag, true]`, `if: [<.moving, true]`) or a literal.  A scalar
+condition follows the same truth rule as in the canonical form (a `bool` as it is, an integer
+non-zero, a pointer non-null).  An empty list (`if: []`) or a list as the condition
+(`if: [[flag], true]`) is a compile error with the location.  The same holds for
+`while: [condition]`.  (Until 2026-12-21 only a map worked here: a scalar was dropped and the
+following `then:` block was misread; `{ eq: [flag, true] }` was the detour.)
+
 `else` is optional in both forms.
 
 Both forms are equivalent and may be mixed freely.

@@ -58,6 +58,10 @@ void  aiml_gl_vao_delete   (void* vao);
 
 void* aiml_gl_compile_shader(const char* vert_src, const char* frag_src);
 void* aiml_gl_load_shader   (const char* vert_path, const char* frag_path);
+/* spec/43_2 §4.1: after compile_shader/load_shader — 1 when it failed; the builtin then
+ * throws gl.ShaderError with aiml_gl_shader_error() (a fresh string: the GLSL log). */
+int8_t aiml_gl_shader_failed(void);
+char*  aiml_gl_shader_error (void);
 void  aiml_gl_shader_use    (void* shader);
 
 void  aiml_gl_shader_uniform_f32       (void* shader, const char* name, float32_t v);

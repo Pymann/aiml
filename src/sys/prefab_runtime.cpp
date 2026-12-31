@@ -2387,7 +2387,8 @@ static void render_instance(AimlPrefabInstance* inst) {
                     DrawBatch batch;
                     batch.tex = ch.texture;
                     batch.mode = 1;
-                    const uint32_t col = color_with_alpha(0xFFFFFF, alpha);
+                    /* `color` tints the image (spec/44_6: "sprite tint"). */
+                    const uint32_t col = rgba32_to_gl(ch.color != 0 ? ch.color : 0xFFFFFFFFU, alpha);
                     push_quad(batch, cx, cy, cw, ch_h, 0, 1, 1, 0, col);
                     rotate_batch_verts(batch, 0, rot_cx, rot_cy, rot);
                     flush_batch(batch);
@@ -4138,6 +4139,9 @@ void* aiml_prefab_instantiate(const char* prefab_name) {
         child.font_name = cd.font_name;
         child.gutter    = cd.gutter;
         child.color = cd.color;
+        /* A sprite's tint is 0xRRGGBBAA; the default 0xFFFFFF (no alpha byte)
+         * means untinted, not cyan. */
+        if (child.type == CHILD_SPRITE && child.color == 0xFFFFFFU) { child.color = 0xFFFFFFFFU; }
         child.visible = cd.visible;
         child.texture = 0;
 
@@ -7798,9 +7802,22 @@ static GLuint material_get_or_load_texture(const char* path) {
     if (g_scene == nullptr || path == nullptr || *path == 0) { return 0; }
     auto it = g_scene->material_textures.find(path);
     if (it != g_scene->material_textures.end()) { return it->second; }
-    /* Delegate to gl_runtime — returns AimlGLTexture* or null. */
-    void* const tex = aiml_gl_load_texture(path);
-    if (tex == nullptr) { return 0; }
+    /* Asset-registry-first, like load_texture_cached: a stem (no slash, no
+     * dot) resolves via the AssetScanner, so the texture is found in APK and
+     * web bundles too.  Falls back to loading the value as a raw path. */
+    void* tex = nullptr;
+    const bool looks_like_stem = aiml::rt::str_find_char(path, '/') == nullptr && aiml::rt::str_find_char(path, '.') == nullptr;
+    if (looks_like_stem) {
+        tex = aiml_asset_get_texture(path);
+    }
+    if (tex == nullptr) {
+        tex = aiml_gl_load_texture(path);
+    }
+    if (tex == nullptr) {
+        aiml::rt::err_print("[material] failed to load texture: %s\n", path);
+        g_scene->material_textures[path] = 0;
+        return 0;
+    }
     const GLuint id = (static_cast<AimlGLTexture*>(tex))->id;
     g_scene->material_textures[path] = id;
     return id;

@@ -223,7 +223,7 @@ Binary memory slices with unified read/write cursor pointers.
 - **`[sys.type, object: any] -> Type`**: Returns the runtime class/model type object.
 - **`sys.env`** `(property)`: Returns environment variables as `map<string, string>`.
 - **`[sys.exe, args: list<string>, options: map] -> process`**: Spawns subprocess, returning an interactive handle allowing `.start()`, `.wait()`, `.kill()`.
-- **`[sys.serialize, obj: any] -> string`**: Recursively serializes models, lists, and maps into a clean JSON string containing `__type` metadata. 
+- **`[sys.serialize, obj: any] -> string`**: Recursively serializes models, lists, and maps into a clean JSON string: a model as an object of its fields, a list as an array, a map as an object of its entries, without any added key. 
 - **`[sys.deserialize, json: string, type_hint: string] -> any`**: Reconstructs JSON structures dynamically into strictly typed AIML models/structs.
 - **`[sys.bundle, selector: any] -> Code`**: Bundles function names or live instances (plus their transitive dependencies) into a serialized AST payload capable of network reflection.
 - **`[sys.load_bundle, pkg: Code]`**, **`[sys.exec, pkg: Code]`**: Loads network-received AST code directly into the global environment or immediately executes it natively.
@@ -262,7 +262,7 @@ Always emits location strings `(<relative_source_path>:<line_number>)` implicitl
 ### 4.5 Database & Storage (`db` & AionDB)
 The core embedded database API.
 - **`[db.open, name: string, options: map] -> Store<T>`**: Opens/Builds an Entity table.
-- **`[db.open_kv, name: string] -> Kv<K:V>`**: Opens persistent KV map with the keyed-container API of §3.4.
+- **`[db.open_kv, name: string] -> Kv<K:V>`**: Opens persistent KV map with the keyed-container API of §3.4. Fields appended to `V` later read as their default in older records (spec/31 §7; keep `<name>.kvlayout` with `<name>.kvwal`).
 - **`[db.open_timeseries, name: string] -> TimeSeries<T>`**: Opens append-only event log.
 - **`[db.open_vec, name: string, {dims: i32}] -> VecStore`**: Initializes vector index. In current codebase there are also variants with an explicit dimensions argument plus options.
 - **`[db.query, st: Store, ops: map] -> list<ptr<T>>`**: O(N)/O(logN) filter evaluator `{where: filter_fn, order_by: "prop", limit: X}` native array mapping.
@@ -270,6 +270,7 @@ The core embedded database API.
 - **`[db.begin]`**, **`[db.commit]`**, **`[db.rollback]`**: Acid transaction wrapping.
 - **`[db.begin_frame, time: i64]`**, **`[db.end_frame]`**: Game-tick sync blocks assigning static timestamps to mutating clusters natively.
 - **`[db.checkpoint]`**, **`[db.auto_checkpoint, n: i32]`**, **`[db.reload_kv, st: Kv]`**: Write-Ahead-Log synchronization flushing.
+- **`[db.write_error]`** → string: in the browser why the last write of a persistent Kv was refused, `""` = none (spec/31 §6.11).
 
 ### 4.6 Math & Linear Algebra (`math`)
 Uses scalar value types / SSE-NEON intrinsics.

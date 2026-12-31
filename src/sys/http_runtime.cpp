@@ -634,7 +634,7 @@ static int32_t read_head(int32_t fd, SSL* ssl, AimlHttpMap* headers) {
                 *colon = '\0';
                 const char* v = &colon[1];
                 while (*v == ' ' || *v == '\t') { ++v; }
-                aiml_http_map_put(headers, str_tolower(line.data()).c_str(), v);
+                aiml_http_header_put(headers, str_tolower(line.data()).c_str(), v);
             }
         }
         ret_val = status;
@@ -736,8 +736,8 @@ struct ClientBody {
 // The body: chunked, Content-Length, or until the server closes.
 // false = it ended early or the sink failed.
 static bool read_body(HttpConn& c, const AimlHttpMap* headers, ClientBody& sink) {
-    const char* const te = aiml_http_map_get(headers, "transfer-encoding");
-    const char* const cl = aiml_http_map_get(headers, "content-length");
+    const char* const te = aiml_http_header_get(headers, "transfer-encoding");
+    const char* const cl = aiml_http_header_get(headers, "content-length");
     std::vector<char> buf(1U << 16);
     if (te != nullptr && str_tolower(te).find("chunked") != std::string::npos) {
         std::array<char, 1024> line{};
@@ -900,7 +900,7 @@ static AimlHttpResponse* exchange(const HttpTarget& t, const RequestSpec& rq, bo
     // §9.3.2), nor do 1xx/204/304.  A redirect that will be followed is not
     // read: the connection closes anyway.
     const bool followed = is_redirect(r->status) && rq.max_redirects > 0
-                    && aiml_http_map_get(r->headers, "location") != nullptr;
+                    && aiml_http_header_get(r->headers, "location") != nullptr;
     const bool bodiless = rq.method == "HEAD" || r->status < 200 || r->status == 204 || r->status == 304;
     bool received = true;
     if (!followed && !bodiless) { received = receive_body(c, t, rq, r); }
@@ -939,7 +939,7 @@ static AimlHttpResponse* http_request(const AimlUrl* u, RequestSpec rq) {
     for (int32_t hop = 0;; ++hop) {
         AimlHttpResponse* const r = exchange(t, rq, send_auth);
         if (r == nullptr) { return nullptr; }
-        const char* const loc = aiml_http_map_get(r->headers, "location");
+        const char* const loc = aiml_http_header_get(r->headers, "location");
         if (!is_redirect(r->status) || loc == nullptr || rq.max_redirects <= 0) { return r; }
         if (hop >= rq.max_redirects) {
             aiml_http_resp_free(r);
@@ -1342,7 +1342,7 @@ static AimlHttpRequest* parse_http_request(int32_t fd, void* ssl, int32_t timeou
             const char* const k = line.data(); const char* v = &colon[1];
             while (*v == ' ') { ++v; }
             std::string lk = str_tolower(k);
-            aiml_http_map_put(req->req_headers, lk.c_str(), v);
+            aiml_http_header_put(req->req_headers, lk.c_str(), v);
             if (lk == "content-length") {
                 // Validate: a single, well-formed, non-negative integer within cap.
                 aiml::rt::set_last_error(0);
@@ -1527,8 +1527,8 @@ static void send_response(AimlHttpResponse* resp) {
         out += "\r\n";
 
         // Default headers
-        if (aiml_http_map_get(resp->headers, "content-type") == nullptr) {
-            aiml_http_map_put(resp->headers, "content-type", "text/plain");
+        if (aiml_http_header_get(resp->headers, "content-type") == nullptr) {
+            aiml_http_header_put(resp->headers, "content-type", "text/plain");
         }
 
         // body_file: read and serve
@@ -1553,11 +1553,11 @@ static void send_response(AimlHttpResponse* resp) {
 
         std::array<char, 32> cl{};
         aiml::rt::text_write(cl.data(), sizeof(cl), "%zu", body_size);
-        aiml_http_map_put(resp->headers, "content-length", cl.data());
+        aiml_http_header_put(resp->headers, "content-length", cl.data());
         // The server closes every connection after one response (no keep-alive);
         // say so, or HTTP/1.1 clients (Go's net/http) send the next request on
         // this connection and read EOF instead of a response.
-        aiml_http_map_put(resp->headers, "connection", "close");
+        aiml_http_header_put(resp->headers, "connection", "close");
 
         // User headers
         for (int32_t i = 0; i < resp->headers->capacity; ++i) {
@@ -1633,8 +1633,8 @@ extern "C" void aiml_http_resp_write(void* resp_ptr, const char* chunk) {
         std::string hdr = "HTTP/1.1 ";
         hdr += std::to_string(r->status);
         hdr += " \r\nTransfer-Encoding: chunked\r\n";
-        if (aiml_http_map_get(r->headers, "content-type") == nullptr) {
-            aiml_http_map_put(r->headers, "content-type", "text/plain");
+        if (aiml_http_header_get(r->headers, "content-type") == nullptr) {
+            aiml_http_header_put(r->headers, "content-type", "text/plain");
         }
         for (int32_t i = 0; i < r->headers->capacity; ++i) {
             if (r->headers->occupied[i] == 0) { continue; }
@@ -1687,7 +1687,7 @@ extern "C" char* aiml_http_req_header(void* req_ptr, const char* name) {
     // Refcounted copy so the value outlives the request (no UAF after req free).
     // A missing header is the EMPTY string — nullptr made the example from
     // spec/32_3 §2.2 (`set: [auth, req.header("Authorization")]`) crash.
-    const char* const v = aiml_http_map_get(req->req_headers, lname.c_str());
+    const char* const v = aiml_http_header_get(req->req_headers, lname.c_str());
     return aiml_str_dup(v != nullptr ? v : "");
 }
 
@@ -1908,16 +1908,16 @@ static void serve_file(AimlHttpResponse* resp,
 
     // A content-type chosen by the handler (resp.body_file path) wins over the
     // extension guess; srv.filesystem responses start without one.
-    if (aiml_http_map_get(resp->headers, "content-type") == nullptr) {
-        aiml_http_map_put(resp->headers, "content-type", mime_for_ext(file_path));
+    if (aiml_http_header_get(resp->headers, "content-type") == nullptr) {
+        aiml_http_header_put(resp->headers, "content-type", mime_for_ext(file_path));
     }
     // We don't support keep-alive yet — tell HTTP/1.1 clients explicitly
     // so they don't try to reuse the connection.
-    aiml_http_map_put(resp->headers, "connection", "close");
+    aiml_http_header_put(resp->headers, "connection", "close");
     // Advertise byte-range support so clients can resume / chunk large bundles
     // (the WASM client streams client.data in ranged chunks — big single
     // fetches OOM/abort on mobile browsers).
-    aiml_http_map_put(resp->headers, "accept-ranges", "bytes");
+    aiml_http_header_put(resp->headers, "accept-ranges", "bytes");
     // Version tag (size + mtime) so a client can skip re-downloading an unchanged
     // file.  The WASM client caches the big bundle in IndexedDB keyed by this ETag;
     // browsers also use it for If-None-Match / If-Modified-Since revalidation.
@@ -1926,7 +1926,7 @@ static void serve_file(AimlHttpResponse* resp,
         aiml::rt::text_write(etag.data(), sizeof(etag), "\"%llx-%llx\"",
                  static_cast<unsigned long long>(st.st_size),
                  static_cast<unsigned long long>(st.st_mtime));
-        aiml_http_map_put(resp->headers, "etag", etag.data());
+        aiml_http_header_put(resp->headers, "etag", etag.data());
         // F32-2-66: a matching If-None-Match (the tag itself, one of a comma
         // list, a weak W/ form of it, or `*`) gets 304 with no body.
         if (resp->req_inm != nullptr && etag_matches(resp->req_inm, etag.data())) {
@@ -1936,20 +1936,20 @@ static void serve_file(AimlHttpResponse* resp,
         const time_t mt = static_cast<time_t>(st.st_mtime);
         if (gmtime_r(&mt, &gmt) != nullptr) {
             static_cast<void>(strftime(lm.data(), sizeof(lm), "%a, %d %b %Y %H:%M:%S GMT", &gmt));
-            aiml_http_map_put(resp->headers, "last-modified", lm.data());
+            aiml_http_header_put(resp->headers, "last-modified", lm.data());
         }
     }
     if (route.fs_cache_max_age > 0) {
         std::array<char, 64> cache_val{};
         aiml::rt::text_write(cache_val.data(), sizeof(cache_val),
                  "max-age=%d", route.fs_cache_max_age);
-        aiml_http_map_put(resp->headers, "cache-control", cache_val.data());
+        aiml_http_header_put(resp->headers, "cache-control", cache_val.data());
     } else {
         // No explicit max-age → force ETag revalidation on every request rather
         // than letting the browser heuristically reuse a stale copy.  Without this,
         // a rebuilt client.js (loaded via a <script> tag) is served from cache while
         // the fresh client.wasm is fetched → EM_ASM address mismatch → crash.
-        aiml_http_map_put(resp->headers, "cache-control", "no-cache");
+        aiml_http_header_put(resp->headers, "cache-control", "no-cache");
     }
 
     if (not_modified) {
@@ -1999,19 +1999,19 @@ static void serve_file(AimlHttpResponse* resp,
     if (unsatisfiable) {
         resp->status = 416;
         std::array<char, 64> cr{}; aiml::rt::text_write(cr.data(), sizeof(cr), "bytes */%zu", total);
-        aiml_http_map_put(resp->headers, "content-range", cr.data());
-        aiml_http_map_put(resp->headers, "content-length", "0");
+        aiml_http_header_put(resp->headers, "content-range", cr.data());
+        aiml_http_header_put(resp->headers, "content-length", "0");
     } else {
         resp->status = is_range ? 206 : 200;
         if (is_range) {
             std::array<char, 96> cr{};
             aiml::rt::text_write(cr.data(), sizeof(cr), "bytes %zu-%zu/%zu",
                      range_start, range_end, total);
-            aiml_http_map_put(resp->headers, "content-range", cr.data());
+            aiml_http_header_put(resp->headers, "content-range", cr.data());
         }
         const size_t body_len = is_range ? (range_end - range_start + 1) : total;
         aiml::rt::text_write(cl_buf.data(), sizeof(cl_buf), "%zu", body_len);
-        aiml_http_map_put(resp->headers, "content-length", cl_buf.data());
+        aiml_http_header_put(resp->headers, "content-length", cl_buf.data());
     }
 
     // Build + send the status line + headers.
@@ -2089,7 +2089,7 @@ static void fs_handle(const AimlHttpRequest* req, AimlHttpResponse* resp,
         send_response(resp);
         return;
     }
-    const char* const range = aiml_http_map_get(req->req_headers, "range");
+    const char* const range = aiml_http_header_get(req->req_headers, "range");
 
     // Try each directory in order, first hit wins.
     for (const auto& dir : route.fs_dirs) {
@@ -2226,7 +2226,7 @@ static void* handle_connection(void* arg) {
         if (srv->default_headers != nullptr) {
             for (int32_t i = 0; i < srv->default_headers->capacity; ++i) {
                 if (srv->default_headers->occupied[i] == 0) { continue; }
-                aiml_http_map_put(er->headers, srv->default_headers->keys[i],
+                aiml_http_header_put(er->headers, srv->default_headers->keys[i],
                                   srv->default_headers->values[i]);
             }
         }
@@ -2265,10 +2265,10 @@ static void* handle_connection(void* arg) {
     resp->headers = aiml_http_map_new();
     resp->conn_fd = fd;
     resp->ssl     = ssl;
-    if (const char* rng = aiml_http_map_get(req->req_headers, "range"); rng != nullptr) {
+    if (const char* rng = aiml_http_header_get(req->req_headers, "range"); rng != nullptr) {
         resp->req_range = xstrdup(rng);
     }
-    if (const char* inm = aiml_http_map_get(req->req_headers, "if-none-match"); inm != nullptr) {
+    if (const char* inm = aiml_http_header_get(req->req_headers, "if-none-match"); inm != nullptr) {
         resp->req_inm = xstrdup(inm);
     }
     resp->head_only = (req->method != nullptr && aiml::rt::str_compare(req->method, "HEAD") == 0) ? 1 : 0;
@@ -2277,7 +2277,7 @@ static void* handle_connection(void* arg) {
     if (srv->default_headers != nullptr) {
         for (int32_t i = 0; i < srv->default_headers->capacity; ++i) {
             if (srv->default_headers->occupied[i] == 0) { continue; }
-            aiml_http_map_put(resp->headers,
+            aiml_http_header_put(resp->headers,
                 srv->default_headers->keys[i],
                 srv->default_headers->values[i]);
         }
@@ -2580,7 +2580,7 @@ extern "C" void* aiml_http_server_group(void* srv_ptr, const char* prefix,
 extern "C" void aiml_http_server_set_header(void* srv_ptr, const char* name, const char* val) {
     AimlHttpServer* const s = static_cast<AimlHttpServer*>(srv_ptr);
     if (s == nullptr || name == nullptr) { return; }
-    aiml_http_map_put(s->default_headers, name, val);
+    aiml_http_header_put(s->default_headers, name, val);
 }
 
 // Configure the request-read timeout (seconds): the per-recv socket timeout AND
@@ -2643,8 +2643,8 @@ extern "C" void aiml_http_server_secure_headers(void* srv_ptr, int32_t hsts) {
     if (s == nullptr) { return; }
     if (s->default_headers == nullptr) { s->default_headers = aiml_http_map_new(); }
     auto put_if_absent = [&](const char* k, const char* v) {
-        if (aiml_http_map_get(s->default_headers, k) == nullptr) {
-            aiml_http_map_put(s->default_headers, k, v);
+        if (aiml_http_header_get(s->default_headers, k) == nullptr) {
+            aiml_http_header_put(s->default_headers, k, v);
         }
     };
     put_if_absent("X-Content-Type-Options", "nosniff");

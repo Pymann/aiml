@@ -1,0 +1,75 @@
+# SPEC: 32_2_network_http_s, 32_3_network_rest_api
+# spec/32_2 "Header names": names match in any case.  `Content-Type` set by a handler
+# used to stand NEXT TO the default `content-type: text/plain`, and clients took either.
+# Expected exit code: 0
+
+- import: "tests/_cross/check.aiml"
+
+- def:
+    name: on_upper
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - call: [resp.headers.set, "Content-Type", "application/json"]
+      - call: [resp.headers.set, "CACHE-CONTROL", "no-store"]
+      - decl: [seen, string, { call: [resp.headers.get, "content-type"] }]
+      - call: [resp.headers.set, "x-seen", seen]
+      - set: [resp.body, "{}"]
+      - call: [resp.send]
+
+- def:
+    name: on_twice
+    args: [[req, http_request_handle], [resp, http_response_handle]]
+    body:
+      - call: [resp.headers.set, "Content-Type", "text/html"]
+      - call: [resp.headers.set, "content-type", "text/css"]
+      - set: [resp.body, "x"]
+      - call: [resp.send]
+
+- def:
+    name: probe
+    args: [[target, string]]
+    return: string
+    body:
+      - decl: [sock, socket_handle, { call: [net.socket, "tcp"] }]
+      - call: [net.connect, sock, "127.0.0.1", 23197]
+      - call: [net.send_string, sock, "GET ${target} HTTP/1.1\r\nHost: x\r\n\r\n"]
+      - decl: [answer, string, { call: [net.recv_string, sock, 1024] }]
+      - call: [net.close, sock]
+      - return: { call: [answer.lower] }
+
+- def:
+    name: count_of
+    args: [[text, string], [part, string]]
+    return: i32
+    body:
+      - decl: [pieces, list<string>, { call: [text.split, part] }]
+      - return: { -: [pieces.len, 1] }
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [chk, ptr<Checker>, { new: Checker }]
+      - decl: [srv, http_server_handle, { call: [http.server, "127.0.0.1", 23197] }]
+      - call: [srv.set_timeout, 2]
+      - call: [srv.set_header, "Cache-Control", "no-cache"]
+      - call: [srv.route, "GET", "/upper", on_upper]
+      - call: [srv.route, "GET", "/twice", on_twice]
+      - decl: [thr, thread_handle, { call: [srv.start_async] }]
+      - call: [time.sleep_ms, 300]
+
+      - decl: [upper, string, { call: [probe, "/upper"] }]
+      - call: [chk.expect_i, "one content-type", { call: [count_of, upper, "\r\ncontent-type:"] }, 1]
+      - call: [chk.expect_i, "the handler's", { call: [count_of, upper, "content-type: application/json"] }, 1]
+      - call: [chk.expect_i, "get in another case", { call: [count_of, upper, "x-seen: application/json"] }, 1]
+      - call: [chk.expect_i, "one cache-control", { call: [count_of, upper, "\r\ncache-control:"] }, 1]
+      - call: [chk.expect_i, "it overrides the server default", { call: [count_of, upper, "cache-control: no-store"] }, 1]
+
+      - decl: [twice, string, { call: [probe, "/twice"] }]
+      - call: [chk.expect_i, "set twice, sent once", { call: [count_of, twice, "\r\ncontent-type:"] }, 1]
+      - call: [chk.expect_i, "the last one wins", { call: [count_of, twice, "content-type: text/css"] }, 1]
+
+      - if: { condition: { gt: [chk.fails, 0] }, then: [{ print: ["FAIL http_header_case (${chk.fails})", "${upper}"] }, { call: [sys.exit, 1] }] }
+      - print: ["PASS http_header_case"]
+      - call: [sys.exit, 0]
+      - return: 0

@@ -1,0 +1,293 @@
+# static-check: relaxed
+# SPEC: 31_db_integration §7
+# Records written with an older version of the value type are read with the current one:
+# appended fields get their declared default, at every level (the record, elements of a list,
+# values of a map, nested models), and older records stay readable over several versions.
+#
+# One program holds the versions side by side as types of their own.  A store has ONE value
+# type per process (§6.10), so every version opens the same files under another spelling of
+# the directory: "kv_evo/", "kv_evo/./", …  In the browser these are different stores;
+# tests/wasm/kv_evolution/ copies the records on between the starts.
+#
+# Expected exit code: 0, last line PASS
+
+# ── version 1 ──
+- model:
+    name: PlantA
+    fields:
+      - [kind, string]
+      - [size, i32]
+- model:
+    name: ZoneA
+    version: 1
+    fields:
+      - [zone_id, string]
+      - [plants,  list<PlantA>]
+      - [by_name, map<string:PlantA>]
+      - [main,    PlantA]
+      - [rows,    list<string>]
+      - [level,   i32]
+- class:
+    name: FlatA
+    members:
+      - [big,   i64]
+      - [small, bool]
+
+# ── version 2: new fields everywhere ──
+- enum:
+    name: Weather
+    values: [sun, rain, snow]
+
+- model:
+    name: PlantB
+    fields:
+      - [kind, string]
+      - [size, i32]
+      - [wet,  bool, true, { version: 2 }]
+      - [note, string, "neu", { version: 2 }]
+- model:
+    name: ZoneB
+    version: 2
+    fields:
+      - [zone_id, string]
+      - [plants,  list<PlantB>]
+      - [by_name, map<string:PlantB>]
+      - [main,    PlantB]
+      - [rows,    list<string>]
+      - [level,   i32]
+      - [mood,    string, "still", { version: 2, db_indexed: true }]
+      - [warmth,  f32, 1.5, { version: 2 }]
+      - [count,   i64, -7, { version: 2 }]
+      - [sky,     Weather, Weather.snow, { version: 2 }]
+      - [tags,    list<string>]
+      - [extra,   PlantB]
+# `tiny` falls into what was padding of FlatA: the record keeps its length
+- class:
+    name: FlatB
+    members:
+      - [big,   i64]
+      - [small, bool]
+      - [tiny,  u8, 9]
+      - [ratio, f32, 0.5]
+      - [more,  i32, 77]
+
+# ── version 3: once more, and the plain numbers get a text ──
+- model:
+    name: ZoneC
+    version: 3
+    fields:
+      - [zone_id, string]
+      - [plants,  list<PlantB>]
+      - [by_name, map<string:PlantB>]
+      - [main,    PlantB]
+      - [rows,    list<string>]
+      - [level,   i32]
+      - [mood,    string, "still"]
+      - [warmth,  f32, 1.5]
+      - [count,   i64, -7]
+      - [sky,     Weather, Weather.snow]
+      - [tags,    list<string>]
+      - [extra,   PlantB]
+      - [last,    i32, 3]
+- class:
+    name: FlatC
+    members:
+      - [big,   i64]
+      - [small, bool]
+      - [tiny,  u8, 9]
+      - [ratio, f32, 0.5]
+      - [more,  i32, 77]
+      - [text,  string, "Text"]
+
+# ── not an extension: `level` has gone, something else stands in its place ──
+- model:
+    name: ZoneX
+    fields:
+      - [zone_id, string]
+      - [plants,  list<PlantB>]
+      - [by_name, map<string:PlantB>]
+      - [main,    PlantB]
+      - [rows,    list<string>]
+      - [height,  i32]
+      - [added,   i32]
+
+- class:
+    name: Report
+    members:
+      - [red, i32, 0]
+
+- def:
+    name: expect
+    args: [[what, string], [good, bool], [report, ref<Report>]]
+    static_off: ["same_arg"]
+    body:
+      - if: [{ eq: [good, false] }, true]
+        then:
+          - print: ["FAIL ${what}"]
+          - set: [report.red, { +: [report.red, 1] }]
+
+- def:
+    name: write_first
+    body:
+      - decl: [zones, Kv<string:ZoneA>, { call: [db.open_kv, "evo_zones", {persist: true, path: "kv_evo/"}] }]
+      - decl: [flats, Kv<string:FlatA>, { call: [db.open_kv, "evo_flats", {persist: true, path: "kv_evo/"}] }]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 50] }
+          body:
+            - decl: [zone, ZoneA]
+            - set: [zone.zone_id, "zone_${idx}"]
+            - set: [zone.level, idx]
+            - set: [zone.main.kind, "Eiche ${idx}"]
+            - set: [zone.main.size, 4]
+            - call: [zone.rows.push, "..==~~ä"]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, idx] }
+                body:
+                  - decl: [plant, PlantA]
+                  - set: [plant.kind, "Busch ${pos}"]
+                  - set: [plant.size, pos]
+                  - call: [zone.plants.push, plant]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [named, PlantA]
+            - set: [named.kind, "Farn"]
+            - set: [named.size, idx]
+            - call: [zone.by_name.set, "farn", named]
+            - call: [zones.set, "zone_${idx}", zone]
+            - decl: [flat, FlatA]
+            - set: [flat.big, idx]
+            - set: [flat.small, true]
+            - call: [flats.set, "flat_${idx}", flat]
+            - set: [idx, { +: [idx, 1] }]
+
+- def:
+    name: check_second
+    args: [[report, ref<Report>]]
+    static_off: ["same_arg"]
+    body:
+      - decl: [zones, Kv<string:ZoneB>, { call: [db.open_kv, "evo_zones", {persist: true, path: "kv_evo/./"}] }]
+      - decl: [flats, Kv<string:FlatB>, { call: [db.open_kv, "evo_flats", {persist: true, path: "kv_evo/./"}] }]
+      - call: [expect, "50 zones", { eq: [zones.len, 50] }, report]
+      - call: [expect, "50 flats", { eq: [flats.len, 50] }, report]
+      # the backfill of a new indexed field sees its default
+      - decl: [still, list<string>, { call: [zones.findings_by, "mood", "still"] }]
+      - call: [expect, "index over a new field: ${still.len}", { eq: [still.len, 50] }, report]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, 50] }
+          body:
+            - decl: [zone, ZoneB, { call: [zones.get_copy, "zone_${idx}"] }]
+            - call: [expect, "zone ${idx} old fields", { and: [{ eq: [zone.zone_id, "zone_${idx}"] }, { eq: [zone.level, idx] }, { eq: [zone.main.kind, "Eiche ${idx}"] }, { eq: [zone.rows.len, 1] }, { eq: [{ at: [zone.rows, 0] }, "..==~~ä"] }, { eq: [zone.plants.len, idx] }] }, report]
+            - call: [expect, "zone ${idx} new fields", { and: [{ eq: [zone.mood, "still"] }, { eq: [zone.warmth, 1.5] }, { eq: [zone.count, -7] }, { eq: [zone.sky, Weather.snow] }, { eq: [zone.tags.len, 0] }] }, report]
+            - call: [expect, "zone ${idx} nested model", { and: [{ eq: [zone.main.size, 4] }, { eq: [zone.main.wet, true] }, { eq: [zone.main.note, "neu"] }] }, report]
+            - call: [expect, "zone ${idx} new model", { and: [{ eq: [zone.extra.kind, ""] }, { eq: [zone.extra.wet, true] }, { eq: [zone.extra.note, "neu"] }] }, report]
+            - decl: [pos, i32, 0]
+            - while:
+                condition: { lt: [pos, zone.plants.len] }
+                body:
+                  - decl: [plant, PlantB, { at: [zone.plants, pos] }]
+                  - call: [expect, "zone ${idx} plant ${pos}", { and: [{ eq: [plant.kind, "Busch ${pos}"] }, { eq: [plant.size, pos] }, { eq: [plant.wet, true] }, { eq: [plant.note, "neu"] }] }, report]
+                  - set: [pos, { +: [pos, 1] }]
+            - decl: [named, PlantB, { call: [zone.by_name.get, "farn"] }]
+            - call: [expect, "zone ${idx} map value", { and: [{ eq: [named.kind, "Farn"] }, { eq: [named.size, idx] }, { eq: [named.wet, true] }, { eq: [named.note, "neu"] }] }, report]
+            - decl: [flat, FlatB, { call: [flats.get_copy, "flat_${idx}"] }]
+            - call: [expect, "flat ${idx}: ${flat.big} ${flat.tiny} ${flat.ratio} ${flat.more}", { and: [{ eq: [flat.big, idx] }, { eq: [flat.small, true] }, { eq: [flat.tiny, 9] }, { eq: [flat.ratio, 0.5] }, { eq: [flat.more, 77] }] }, report]
+            - set: [idx, { +: [idx, 1] }]
+      # a borrowed record goes through the same reader
+      - decl: [seen, ref<ZoneB>, { call: [zones.get, "zone_3"] }]
+      - call: [expect, "get", { and: [{ eq: [seen.level, 3] }, { eq: [seen.mood, "still"] }] }, report]
+      # write some back: the store now holds records of both versions
+      - decl: [five, ZoneB, { call: [zones.get_copy, "zone_5"] }]
+      - set: [five.mood, "laut"]
+      - call: [five.tags.push, "See"]
+      - set: [five.extra.note, "geschrieben"]
+      - call: [zones.set, "zone_5", five]
+      - decl: [flat_five, FlatB, { call: [flats.get_copy, "flat_5"] }]
+      - set: [flat_five.tiny, 5]
+      - call: [flats.set, "flat_5", flat_five]
+
+- def:
+    name: check_third
+    args: [[report, ref<Report>]]
+    static_off: ["same_arg"]
+    body:
+      - decl: [zones, Kv<string:ZoneC>, { call: [db.open_kv, "evo_zones", {persist: true, path: "kv_evo/././"}] }]
+      - decl: [flats, Kv<string:FlatC>, { call: [db.open_kv, "evo_flats", {persist: true, path: "kv_evo/././"}] }]
+      - decl: [four, ZoneC, { call: [zones.get_copy, "zone_4"] }]
+      - call: [expect, "zone 4 of version 1", { and: [{ eq: [four.level, 4] }, { eq: [four.plants.len, 4] }, { eq: [four.main.note, "neu"] }, { eq: [four.mood, "still"] }, { eq: [four.last, 3] }] }, report]
+      - decl: [five, ZoneC, { call: [zones.get_copy, "zone_5"] }]
+      - call: [expect, "zone 5 of version 2", { and: [{ eq: [five.level, 5] }, { eq: [five.mood, "laut"] }, { eq: [five.tags.len, 1] }, { eq: [five.extra.note, "geschrieben"] }, { eq: [five.last, 3] }] }, report]
+      # compacting copies the records as they are
+      - call: [db.checkpoint]
+      - decl: [six, ZoneC, { call: [zones.get_copy, "zone_6"] }]
+      - call: [expect, "zone 6 after a checkpoint", { and: [{ eq: [six.level, 6] }, { eq: [six.last, 3] }] }, report]
+      - decl: [flat_four, FlatC, { call: [flats.get_copy, "flat_4"] }]
+      - call: [expect, "flat 4 with a text", { and: [{ eq: [flat_four.big, 4] }, { eq: [flat_four.tiny, 9] }, { eq: [flat_four.more, 77] }, { eq: [flat_four.text, "Text"] }] }, report]
+      - decl: [flat_five, FlatC, { call: [flats.get_copy, "flat_5"] }]
+      - call: [expect, "flat 5 with a text", { and: [{ eq: [flat_five.big, 5] }, { eq: [flat_five.tiny, 5] }, { eq: [flat_five.text, "Text"] }] }, report]
+
+- def:
+    name: check_foreign
+    args: [[report, ref<Report>]]
+    static_off: ["same_arg"]
+    body:
+      - decl: [zones, Kv<string:ZoneX>, { call: [db.open_kv, "evo_zones", {persist: true, path: "kv_evo/./././"}] }]
+      - decl: [item, ZoneX]
+      - decl: [code, i32, { call: [zones.get_copy_at, "zone_7", {'&': [item]}] }]
+      - call: [expect, "a changed field is refused: ${code}", { and: [{ eq: [code, -1] }, { eq: [item.rows.len, 0] }] }, report]
+      - call: [expect, "the records are kept", { eq: [zones.len, 50] }, report]
+
+- def:
+    name: check_back
+    args: [[report, ref<Report>]]
+    static_off: ["same_arg"]
+    body:
+      - decl: [zones, Kv<string:ZoneC>, { call: [db.open_kv, "evo_zones", {persist: true, path: "kv_evo/././././"}] }]
+      - decl: [seven, ZoneC, { call: [zones.get_copy, "zone_7"] }]
+      - call: [expect, "zone 7 after a foreign open", { and: [{ eq: [seven.level, 7] }, { eq: [seven.last, 3] }] }, report]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [report, ptr<Report>, { new: Report }]
+      # a fresh instance has the same defaults as a record that is filled in
+      - decl: [fresh, FlatB]
+      - call: [expect, "fresh instance", { and: [{ eq: [fresh.tiny, 9] }, { eq: [fresh.ratio, 0.5] }, { eq: [fresh.more, 77] }] }, report]
+      # the mark travels with the records: natively all steps run in one start, in the browser
+      # each start finds one more
+      - call: [io.remove_all, "aiondb/kv_evo"]
+      - decl: [one, Kv<string:i32>, { call: [db.open_kv, "evo_mark", {persist: true, path: "kv_evo/"}] }]
+      - if: [{ eq: [{ call: [one.has, "ready"] }, 0] }, true]
+        then:
+          - call: [write_first]
+          - call: [one.set, "ready", 1]
+      - decl: [two, Kv<string:i32>, { call: [db.open_kv, "evo_mark", {persist: true, path: "kv_evo/./"}] }]
+      - if: [{ eq: [{ call: [two.has, "ready"] }, 0] }, true]
+        then:
+          - call: [db.checkpoint]
+          - print: ["NEXT 2"]
+          - return: 0
+      - if: [{ eq: [{ call: [two.has, "second"] }, 0] }, true]
+        then:
+          - call: [check_second, report]
+          - call: [two.set, "second", 1]
+      - decl: [three, Kv<string:i32>, { call: [db.open_kv, "evo_mark", {persist: true, path: "kv_evo/././"}] }]
+      - if: [{ eq: [{ call: [three.has, "second"] }, 0] }, true]
+        then:
+          - call: [db.checkpoint]
+          - if: [{ gt: [report.red, 0] }, true]
+            then: [{ return: 1 }]
+          - print: ["NEXT 3"]
+          - return: 0
+      - call: [check_third, report]
+      - if: [{ call: [io.exists, "aiondb/kv_evo/evo_mark.kvwal"] }, true]
+        then:
+          - call: [check_foreign, report]
+          - call: [check_back, report]
+      - call: [io.remove_all, "aiondb/kv_evo"]
+      - if: [{ gt: [report.red, 0] }, true]
+        then: [{ return: 1 }]
+      - print: ["PASS"]
+      - return: 0

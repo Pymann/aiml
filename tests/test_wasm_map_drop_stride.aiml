@@ -1,0 +1,159 @@
+# SPEC: 61_memory_management
+# Regression test (spec/61 §5.7): dropping, copying and reassigning a map must walk
+# its pointer-sized key/value slots with the TARGET stride — 8 on x86_64, 4 on wasm32.
+#
+# Occasion (2026-12-22, the_unknown on Android): `classifyMapKV` hard-set the stride of
+# string keys, string values and model values to 8.  On wasm32 the scope drop of a local
+# map<string:i32> read past the end of the key array and decremented whatever it took
+# for a string: "memory access out of bounds", or silent corruption.  Natively the
+# stride IS 8, so nothing showed.
+#
+# That is why this test belongs in the WASM list (tests/wasm_tests.list).  Many
+# entries, so that the double stride runs past the end.
+# Expected exit code: 0
+
+- model:
+    name: DropRow
+    fields:
+      - [row_id,   string]
+      - [row_num,  i32]
+
+- class:
+    name: DropBox
+    members:
+      - [texts, map<string:string>, null, { access: public }]
+
+- def:
+    name: expect
+    args: [[what, string], [cond, bool]]
+    return: i32
+    body:
+      - if:
+          condition: { eq: [cond, true] }
+          then: [{ call: [log.info, "  ok   ${what}"] }, { return: 0 }]
+      - call: [log.info, "  FAIL ${what}"]
+      - return: 1
+
+# each function drops its maps at scope exit
+- def:
+    name: numbers
+    static_off: ["same_arg"]
+    args: [[count, i32]]
+    return: i32
+    body:
+      - decl: [seen, map<string:i32>]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, count] }
+          body:
+            - call: [seen.set, "${idx}/${idx}", idx]
+            - set: [idx, { +: [idx, 1] }]
+      - return: { call: [seen.get, "${{ -: [count, 1] }}/${{ -: [count, 1] }}", -1] }
+
+- def:
+    name: texts
+    static_off: ["same_arg"]
+    args: [[count, i32]]
+    return: string
+    body:
+      - decl: [names, map<string:string>]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, count] }
+          body:
+            - call: [names.set, "key-${idx}-long-enough-for-the-heap", "value-${idx}-long-enough-for-the-heap"]
+            - set: [idx, { +: [idx, 1] }]
+      - decl: [twin, map<string:string>, { copy: [names] }]
+      - decl: [fresh, map<string:string>]
+      - call: [fresh.set, "one", "two"]
+      # releases the old map of `names`, `twin` keeps its own
+      - set: [names, fresh]
+      - return: { call: [twin.get, "key-7-long-enough-for-the-heap", "gone"] }
+
+- def:
+    name: rows
+    static_off: ["same_arg"]
+    args: [[count, i32]]
+    return: i32
+    body:
+      - decl: [table, map<string:DropRow>]
+      - decl: [idx, i32, 0]
+      - while:
+          condition: { lt: [idx, count] }
+          body:
+            - decl: [row, DropRow]
+            - set: [row.row_id, "row-${idx}-row-row-row-row"]
+            - set: [row.row_num, idx]
+            - call: [table.set, "r${idx}", row]
+            - set: [idx, { +: [idx, 1] }]
+      - decl: [got, DropRow, { call: [table.get, "r${{ -: [count, 1] }}"] }]
+      - return: got.row_num
+
+- def:
+    name: main
+    static_off: ["str_cmp"]
+    return: i32
+    body:
+      - decl: [fails, i32, 0]
+      # a witness that lives next to the maps on the heap
+      - decl: [witness, list<string>]
+      - decl: [round, i32, 0]
+      - while:
+          condition: { lt: [round, 60] }
+          body:
+            - call: [witness.push, "witness-${round}-must-survive-every-drop"]
+            - decl: [size, i32, { +: [3, { "*": [round, 5] }] }]
+            - if: [{ neq: [{ call: [numbers, size] }, { -: [size, 1] }] }, true]
+              then: [{ set: [fails, { +: [fails, 1] }] }]
+            - if: [{ neq: [{ call: [texts, { +: [size, 8] }] }, "value-7-long-enough-for-the-heap"] }, true]
+              then: [{ set: [fails, { +: [fails, 1] }] }]
+            - if: [{ neq: [{ call: [rows, size] }, { -: [size, 1] }] }, true]
+              then: [{ set: [fails, { +: [fails, 1] }] }]
+            - set: [round, { +: [round, 1] }]
+      - set: [fails, { +: [fails, { call: [expect, "60 rounds of local maps", { eq: [fails, 0] }] }] }]
+
+      # a map field that is replaced
+      - decl: [box, ptr<DropBox>, { new: DropBox }]
+      - set: [round, 0]
+      - while:
+          condition: { lt: [round, 20] }
+          body:
+            - decl: [next, map<string:string>]
+            - decl: [idx, i32, 0]
+            - while:
+                condition: { lt: [idx, 100] }
+                body:
+                  - call: [next.set, "field-${round}-${idx}-field-field-field", "text-${idx}-text-text-text"]
+                  - set: [idx, { +: [idx, 1] }]
+            - set: [box.texts, next]
+            - set: [round, { +: [round, 1] }]
+      - decl: [last, string, { call: [box.texts.get, "field-19-99-field-field-field", "gone"] }]
+      - set: [fails, { +: [fails, { call: [expect, "map field replaced 20 times", { eq: [last, "text-99-text-text-text"] }] }] }]
+
+      # string keys of a hashmap as a list
+      - decl: [index, hashmap<string:i32>]
+      - set: [round, 0]
+      - while:
+          condition: { lt: [round, 100] }
+          body:
+            - call: [index.set, "h${{ +: [100, round] }}", round]
+            - set: [round, { +: [round, 1] }]
+      - decl: [keys, list<string>, { call: [index.keys] }]
+      - decl: [end_key, string, { at: [keys, 99] }]
+      - set: [fails, { +: [fails, { call: [expect, "100 hashmap keys", { and: [{ eq: [keys.len, 100] }, { eq: [end_key, "h199"] }] }] }] }]
+
+      - decl: [bad, i32, 0]
+      - set: [round, 0]
+      - while:
+          condition: { lt: [round, witness.len] }
+          body:
+            - decl: [text, string, { at: [witness, round] }]
+            - if: [{ neq: [text, "witness-${round}-must-survive-every-drop"] }, true]
+              then: [{ set: [bad, { +: [bad, 1] }] }]
+            - set: [round, { +: [round, 1] }]
+      - set: [fails, { +: [fails, { call: [expect, "witness untouched", { eq: [bad, 0] }] }] }]
+      - if:
+          condition: { eq: [fails, 0] }
+          then: [{ call: [log.info, "PASS wasm_map_drop_stride"] }, { return: 0 }]
+      - call: [log.info, "FAIL wasm_map_drop_stride (${fails})"]
+      - return: 1

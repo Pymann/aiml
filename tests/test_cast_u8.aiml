@@ -1,0 +1,76 @@
+# SPEC: 04_1_precedence
+# spec/04_1 §7: `cast` of a byte.  A bool is stored as an i8 and so is a u8/i8; only the
+# declared type tells them apart.  A byte read with { at: [b, i] } from a buffer<u8> is a
+# number: cast to f32 gave 0.0/1.0 (the bool rule) until 2026-12-21, and only the detour
+# over i32 gave its value.  A u8 widens unsigned, an i8 signed, a bool stays 0/1.
+# Expected exit code: 0
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [bytes, buffer<u8>]
+      - call: [bytes.alloc, 4]
+      - call: [bytes.push, 7]
+      - call: [bytes.push, 200]
+      - call: [bytes.push, 0]
+
+      # buffer<u8> element → f32 / f64, directly on the `at` result
+      - decl: [byte_f32, f32, { cast: [{ at: [bytes, 1] }, f32] }]
+      - if:
+          condition: { neq: [byte_f32, 200.0] }
+          then: [{ print: ["FAIL cast at u8 -> f32: ${byte_f32}, expected 200"] }, { return: 1 }]
+      - decl: [byte_f64, f64, { cast: [{ at: [bytes, 0] }, f64] }]
+      - if:
+          condition: { neq: [byte_f64, 7.0] }
+          then: [{ print: ["FAIL cast at u8 -> f64: ${byte_f64}, expected 7"] }, { return: 1 }]
+      - decl: [zero_f32, f32, { cast: [{ at: [bytes, 2] }, f32] }]
+      - if:
+          condition: { neq: [zero_f32, 0.0] }
+          then: [{ print: ["FAIL cast at u8 0 -> f32: ${zero_f32}"] }, { return: 1 }]
+      # the same value in an expression: 200 / 255
+      - decl: [norm, f32, { /: [{ cast: [{ at: [bytes, 1] }, f32] }, 255.0] }]
+      - if:
+          condition: { or: [{ lt: [norm, 0.78] }, { gt: [norm, 0.79] }] }
+          then: [{ print: ["FAIL 200/255 = ${norm}"] }, { return: 1 }]
+
+      # → i32 / i64 widens unsigned: 200 stays 200
+      - decl: [byte_i32, i32, { cast: [{ at: [bytes, 1] }, i32] }]
+      - if:
+          condition: { neq: [byte_i32, 200] }
+          then: [{ print: ["FAIL cast at u8 -> i32: ${byte_i32}"] }, { return: 1 }]
+      - decl: [byte_i64, i64, { cast: [{ at: [bytes, 1] }, i64] }]
+      - if:
+          condition: { neq: [byte_i64, 200] }
+          then: [{ print: ["FAIL cast at u8 -> i64: ${byte_i64}"] }, { return: 1 }]
+
+      # a u8 variable
+      - decl: [ubyte, u8, { at: [bytes, 1] }]
+      - decl: [ubyte_f32, f32, { cast: [ubyte, f32] }]
+      - if:
+          condition: { neq: [ubyte_f32, 200.0] }
+          then: [{ print: ["FAIL cast u8 var -> f32: ${ubyte_f32}"] }, { return: 1 }]
+
+      # an i8 widens signed: -1 stays -1
+      - decl: [sbyte, i8, -1]
+      - decl: [sbyte_i32, i32, { cast: [sbyte, i32] }]
+      - if:
+          condition: { neq: [sbyte_i32, -1] }
+          then: [{ print: ["FAIL cast i8 -> i32: ${sbyte_i32}"] }, { return: 1 }]
+      - decl: [sbyte_f32, f32, { cast: [sbyte, f32] }]
+      - if:
+          condition: { neq: [sbyte_f32, -1.0] }
+          then: [{ print: ["FAIL cast i8 -> f32: ${sbyte_f32}"] }, { return: 1 }]
+
+      # bool stays a truth value
+      - decl: [flag, bool, true]
+      - decl: [flag_f32, f32, { cast: [flag, f32] }]
+      - if:
+          condition: { neq: [flag_f32, 1.0] }
+          then: [{ print: ["FAIL cast bool -> f32: ${flag_f32}"] }, { return: 1 }]
+      - decl: [flag_i32, i32, { cast: [flag, i32] }]
+      - if:
+          condition: { neq: [flag_i32, 1] }
+          then: [{ print: ["FAIL cast bool -> i32: ${flag_i32}"] }, { return: 1 }]
+
+      - print: ["PASS cast_u8"]
+      - return: 0

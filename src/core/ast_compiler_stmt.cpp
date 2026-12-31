@@ -222,6 +222,21 @@ bool rejectVoidCallInit(CompilerContext& ctx, Expr* initExpr,
         ", ...]` statement (no init). (spec/49 §12)");
     return true;
 }
+
+// spec/23: `sys.env` (property or call) into anything but a map<string:string>.  Its map
+// handle used to land in the slot as it was: a string printed as garbage, an i32 read 0.
+bool rejectSysEnvInit(CompilerContext& ctx, Expr* initExpr, const std::string& targetType,
+                      const std::string& targetDesc, const YAML::Node& srcNode) {
+    auto* const call = dynamic_cast<CallExpr*>(initExpr);
+    auto* const var = dynamic_cast<VariableExpr*>(initExpr);
+    const bool isEnv = (call != nullptr && call->functionName == "sys.env") || (var != nullptr && var->name == "sys.env");
+    if (!isEnv || targetType.empty()) { return false; }
+    std::string bare;
+    for (const char c : targetType) { if (c != ' ') { bare += c; } }
+    if (bare == "map<string:string>") { return false; }
+    LOG_ERROR(ctx.fmtLoc(srcNode) + targetDesc + " from sys.env.  " + kSysEnvHint);
+    return true;
+}
 }  // namespace
 
 namespace {
@@ -1223,9 +1238,9 @@ void Compiler::classifyMapKV(const std::string& kName, const std::string& vName,
                              llvm::GlobalVariable*& valNodes, int32_t& valNodesCount) {
     llvm::DataLayout dl(ctx.module().getDataLayout());
     keyKind = (kName == "string") ? 1 : 0;
-    keyStride = (kName == "string") ? 8 : static_cast<int64_t>(dl.getTypeAllocSize(kTy));
+    keyStride = (kName == "string") ? ctx.ptrStride() : static_cast<int64_t>(dl.getTypeAllocSize(kTy));   // spec/61 §5.7: target pointer
     valNodes = nullptr; valNodesCount = 0;
-    if (vName == "string") { valKind = 1; valStride = 8; }
+    if (vName == "string") { valKind = 1; valStride = ctx.ptrStride(); }
     else if (ctx.isMemV3ContainerHandle(vName)) { valKind = 4; valStride = static_cast<int64_t>(dl.getPointerSize()); }
     else if (vName.rfind("ptr<", 0) == 0 && vName.back() == '>' && ctx.interfaces.count(vName.substr(4, vName.size() - 5)) != 0) {
         valKind = 6; valStride = static_cast<int64_t>(dl.getTypeAllocSize(vTyRaw));   // fat pointer
@@ -1240,7 +1255,7 @@ void Compiler::classifyMapKV(const std::string& kName, const std::string& vName,
         if (bci->second.hasHeapFields && bci->second.serNodesVar != nullptr) { valNodes = bci->second.serNodesVar; valNodesCount = bci->second.serNodesCount; }
     }
     else if (ctx.isRefcountModel(vName)) {
-        valKind = 3; valStride = 8;
+        valKind = 3; valStride = ctx.ptrStride();
         // Bare-class key: a memV3 map<K:shared<V>> has vName "shared<V>" (see emitListHandleDecl).
         std::string bareVal = vName;
         if (bareVal.rfind("shared<", 0) == 0 && bareVal.back() == '>') {
@@ -2652,6 +2667,11 @@ void Compiler::visitDeclStmt(DeclStmt* decl) {
                 decl->sourceNode)) {
             return;
         }
+        if (rejectSysEnvInit(ctx, decl->initialValue.get(), decl->typeName,
+                "cannot initialize '" + decl->varName + "' of type '" + decl->typeName + "'",
+                decl->sourceNode)) {
+            return;
+        }
         // Map literal: decl: [name, map<K:V>, {"k1": v1, "k2": v2, ...}]
         // Map is already alloc'd above (initMap); emit one put per entry.
         if (tName.rfind("map<", 0) == 0 && tName.back() == '>') {
@@ -4054,6 +4074,9 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
     }
     if (rejectVoidCallInit(ctx, setStmt->value.get(),
             "cannot assign to '" + targetStr + "'",
+            setStmt->sourceNode)
+        || rejectSysEnvInit(ctx, setStmt->value.get(), ctx.deserializeTargetType,
+            "cannot assign to '" + targetStr + "' of type '" + ctx.deserializeTargetType + "'",
             setStmt->sourceNode)) {
         ctx.deserializeTargetType.clear();
         return;
@@ -4269,7 +4292,7 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
                     std::string vn = col==std::string::npos?std::string("i32"):inr.substr(col+1);
                     const int32_t kk = (kn=="string")?1:0; const int32_t vk = (vn=="string")?1:(ctx.isRefcountModel(vn)?3:0);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_release", ctx.builder.getVoidTy(), {i8p, i32Ty, i64Ty, i32Ty, i64Ty, i8p, i32Ty}),
-                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(8), ctx.builder.getInt32(vk), ctx.builder.getInt64(8), nullp, ctx.builder.getInt32(0) }));
+                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(ctx.ptrStride()), ctx.builder.getInt32(vk), ctx.builder.getInt64(ctx.ptrStride()), nullp, ctx.builder.getInt32(0) }));
                 }
                 static_cast<void>(ctx.builder.CreateStore(newH, slot));
                 return;
@@ -4612,17 +4635,31 @@ void Compiler::visitSetStmt(SetStmt* setStmt) {
             IRValue* const targetGep = resolvePropertyWritePtr(&tmpBaseSym, propName, finalTypeName);
             if (targetGep != nullptr) {
                 // Interface-typed member from a fresh box: `set: [obj.iface, {new: Concrete}]`
+                // or from a box held by a variable: `set: [obj.iface, concrete]` (its drop is
+                // already consumed above, the member owns it from here)
                 // (spec/58 §12.2, and any interface).  The slot is a fat pointer
                 // {obj, vtable}; storing the bare object pointer made the first call
                 // through it jump to address 0.  Upcast exactly as the decl site does.
                 if ((finalTypeName.rfind("ptr<", 0) == 0 || finalTypeName.rfind("ref<", 0) == 0) &&
                     finalTypeName.back() == '>') {
                     std::string ifq = finalTypeName.substr(4, finalTypeName.size() - 5);
-                    auto* const ne = dynamic_cast<NewExpr*>(setStmt->value.get());
+                    std::string concrete;
+                    if (auto* const ne = dynamic_cast<NewExpr*>(setStmt->value.get()); ne != nullptr) {
+                        concrete = ne->typeName;
+                    } else if (auto* const ve = dynamic_cast<VariableExpr*>(setStmt->value.get());
+                               ve != nullptr && ve->name.find('.') == std::string::npos) {
+                        const Symbol* const source = resolveVariable(ve->name);
+                        if (source != nullptr && source->typeName.size() > 5 && source->typeName.back() == '>' &&
+                            (source->typeName.rfind("ptr<", 0) == 0 || source->typeName.rfind("ref<", 0) == 0)) {
+                            concrete = source->typeName.substr(4, source->typeName.size() - 5);
+                        }
+                    } else {
+                        // No other case.
+                    }
                     llvm::Value* const raw = static_cast<llvm::Value*>(ctx.ir_gen->unwrap(val));
-                    if (ne != nullptr && raw != nullptr && raw->getType()->isPointerTy() &&
+                    if (!concrete.empty() && raw != nullptr && raw->getType()->isPointerTy() &&
                         (ctx.interfaces.count(ifq) != 0 || ctx.interfaces.count(ctx.qualify(ifq)) != 0)) {
-                        std::string cls = ctx.classes.count(ne->typeName) != 0 ? ne->typeName : ctx.qualify(ne->typeName);
+                        std::string cls = ctx.classes.count(concrete) != 0 ? concrete : ctx.qualify(concrete);
                         llvm::Type* const fty = ctx.getLLVMType(finalTypeName);
                         if (ctx.classes.count(cls) != 0 && fty != nullptr && fty->isStructTy()) {
                             llvm::Value* const fat = buildInterfaceUpcast(raw, "ptr<" + cls + ">", llvm::cast<llvm::StructType>(fty));
@@ -6711,7 +6748,11 @@ static IRValue* conditionToI1(CompilerContext& ctx, IRValue* cond, const char* n
 }
 
 void Compiler::visitIfStmt(IfStmt* ifStmt) {
-    if (!ifStmt->condition) { return; }
+    if (!ifStmt->condition) {   // spec/05: never drop the statement silently
+        LOG_ERROR(ctx.fmtLoc(ifStmt->sourceNode, ifStmt->sourceLine, ifStmt->sourceColumn) +
+                  "`if:` without a condition (spec/05)");
+        return;
+    }
     
     IRValue* condVal = visitExpression(ifStmt->condition.get());
     if (condVal == nullptr) {   // spec/05: never drop the statement silently
@@ -6788,7 +6829,11 @@ void Compiler::visitIfStmt(IfStmt* ifStmt) {
     ctx.ir_gen->setInsertPoint(mergeBB);
 }
 void Compiler::visitWhileStmt(WhileStmt* whileStmt) {
-    if (!whileStmt->condition) { return; }
+    if (!whileStmt->condition) {   // spec/05: never drop the statement silently
+        LOG_ERROR(ctx.fmtLoc(whileStmt->sourceNode, whileStmt->sourceLine, whileStmt->sourceColumn) +
+                  "`while:` without a condition (spec/05)");
+        return;
+    }
     
     IRBlock* const loopBB = ctx.ir_gen->createBasicBlock("while_loop");
     IRBlock* const bodyBB = ctx.ir_gen->createBasicBlock("while_body");
@@ -7391,7 +7436,7 @@ void Compiler::visitIdxStmt(IdxStmt* idx) {
                     const int32_t kk = (kn == "string") ? 1 : 0;
                     const int32_t vk = (vn == "string") ? 1 : (ctx.isRefcountModel(vn) ? 3 : 0);
                     static_cast<void>(ctx.builder.CreateCall(ctx.getFunction("aiml_map_handle_release", ctx.builder.getVoidTy(), {p8, i32Ty, i64Ty, i32Ty, i64Ty, p8, i32Ty}),
-                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(8), ctx.builder.getInt32(vk), ctx.builder.getInt64(8), nullp, ctx.builder.getInt32(0) }));
+                        { oldH, ctx.builder.getInt32(kk), ctx.builder.getInt64(ctx.ptrStride()), ctx.builder.getInt32(vk), ctx.builder.getInt64(ctx.ptrStride()), nullp, ctx.builder.getInt32(0) }));
                 }
                 static_cast<void>(ctx.builder.CreateStore(newH, slot));
                 return;

@@ -35,6 +35,8 @@ struct aiml_jr_t {
     yyjson_doc* doc;     // non-null only for root; sub-readers borrow parent's doc
     yyjson_val* val;     // current object/array value
     bool owns_doc;
+    bool is_content;     // root of a list or map: `val` IS the array / the object of the entries
+    bool old_root;       // root whose kind nobody named: a program built before 2026-12-27
     std::string path;    // where this reader is in the document ("" = root) — for errors
 };
 
@@ -159,6 +161,17 @@ void* aiml_jw_new() {
     return w;
 }
 
+// A document whose root is an array: a list as a value of its own (spec/29 §5.2).
+void* aiml_jw_new_arr() {
+    auto* const w = static_cast<aiml_jw_t*>(aiml_jw_new());
+    yyjson_mut_val* const root = yyjson_mut_arr(w->doc);
+    yyjson_mut_doc_set_root(w->doc, root);
+    w->stack[0] = root;
+    return w;
+}
+
+// Only for programs built before 2026-12-27: the compiler no longer emits it, a model is
+// written without an invented `__type` key.
 void aiml_jw_set_type(void* wv, const char* type_name) {
     auto* const w = static_cast<aiml_jw_t*>(wv);
     jw_add_kv(w, "__type", yyjson_mut_str(w->doc, type_name));
@@ -487,7 +500,7 @@ static const char* jr_kind(const yyjson_val* v) {
 
 static std::string jr_join(const aiml_jr_t* r, const char* key) {
     std::string ret_val{};
-    if (key == nullptr) {
+    if (key == nullptr || (r != nullptr && r->is_content)) {
         ret_val = r != nullptr ? r->path : std::string();
     } else {
         if (r == nullptr || r->path.empty()) {
@@ -510,18 +523,22 @@ static void jr_type_error(const std::string& where, const char* expected, const 
 static aiml_jr_t* jr_new(yyjson_val* v, std::string path) {
     auto* const s = new aiml_jr_t;
     s->owns_doc = false;
+    s->is_content = false;
+    s->old_root = false;
     s->doc = nullptr;
     s->val = v;
     s->path = std::move(path);
     return s;
 }
 
-// The member `key` of the reader's object.  A ROOT reader also accepts the
-// unwrapped forms of its container (F29-23): `[…]` stands for {"values":[…]}
-// and a plain object for {"entries":{…}} (unless it carries __type/entries).
+// The member `key` of the reader's object.  The root reader of a list or a map
+// has no members: its value is the content itself, whatever the key.
 static yyjson_val* jr_get(const aiml_jr_t* r, const char* key) {
     if (r == nullptr || r->val == nullptr || key == nullptr) { return nullptr; }
-    if (r->owns_doc) {
+    if (r->is_content) { return r->val; }
+    // Installed programs share this runtime (libaiml.so) and may be older than it: they do
+    // not call aiml_jr_root_*, but ask the root for "values"/"entries".
+    if (r->old_root) {
         if (yyjson_is_arr(r->val) && aiml::rt::str_compare(key, "values") == 0) { return r->val; }
         if (yyjson_is_obj(r->val) && aiml::rt::str_compare(key, "entries") == 0
             && yyjson_obj_get(r->val, "entries") == nullptr && yyjson_obj_get(r->val, "__type") == nullptr) {
@@ -613,6 +630,8 @@ void* aiml_jr_parse(const char* json) {
     } else {
         auto* const r = new aiml_jr_t;
         r->owns_doc = true;
+        r->is_content = false;
+        r->old_root = true;                          // until aiml_jr_root_* says what it is
         yyjson_read_err err;
         r->doc = yyjson_read_opts(const_cast<char*>(json), aiml::rt::str_length(json), YYJSON_READ_NOFLAG, nullptr, &err);
         r->val = r->doc != nullptr ? yyjson_doc_get_root(r->doc) : nullptr;
@@ -629,6 +648,63 @@ void* aiml_jr_parse(const char* json) {
         ret_val = r;
     }
     return ret_val;
+}
+
+// What the document must be at its root (spec/29 F29-25, F29-27).  Called once,
+// right after aiml_jr_parse; a `null` document reads as the default, without a finding.
+// Until 2026-12-27 the wrong kind went by unnoticed: an object read as an empty list.
+//
+// Lists and maps were WRITTEN in a wrapper until then — {"__type":"list<T>","values":[…]},
+// {"__type":"map<K:V>","entries":{…}} — and stored that way, so the wrapper is still read.
+// `skip_empty` left out an empty `values`/`entries`, `bare` the `__type`.
+void aiml_jr_root_object(void* rv) {
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    if (r == nullptr) { return; }
+    r->old_root = false;
+    if (jr_absent(r->val)) { return; }
+    if (!yyjson_is_obj(r->val)) { jr_type_error(r->path, "an object", r->val); r->val = nullptr; }
+}
+
+static bool jr_old_type(yyjson_val* obj, const char* container) {
+    yyjson_val* const type = yyjson_obj_get(obj, "__type");
+    return type != nullptr && yyjson_is_str(type)
+        && aiml::rt::str_compare_n(yyjson_get_str(type), container, aiml::rt::str_length(container)) == 0;
+}
+
+void aiml_jr_root_list(void* rv) {
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    if (r == nullptr) { return; }
+    r->is_content = true;
+    r->old_root = false;
+    if (jr_absent(r->val) || !yyjson_is_obj(r->val)) { return; }     // the length read checks the kind
+    yyjson_val* const values = yyjson_obj_get(r->val, "values");
+    const size_t members = yyjson_obj_size(r->val);
+    if (values != nullptr) {
+        r->val = values;
+        r->path = "values";
+    } else if (members == 0 || (members == 1 && jr_old_type(r->val, "list<"))) {
+        r->val = nullptr;                                            // an empty list with skip_empty
+    } else {
+        // Some other object: the length read reports it.
+    }
+}
+
+// A map's values are scalars or strings, so an OBJECT under `entries` is never an entry.
+void aiml_jr_root_map(void* rv) {
+    auto* const r = static_cast<aiml_jr_t*>(rv);
+    if (r == nullptr) { return; }
+    r->is_content = true;
+    r->old_root = false;
+    if (jr_absent(r->val) || !yyjson_is_obj(r->val)) { return; }     // the count read checks the kind
+    yyjson_val* const entries = yyjson_obj_get(r->val, "entries");
+    if (entries != nullptr && yyjson_is_obj(entries)) {
+        r->val = entries;
+        r->path = "entries";
+    } else if (yyjson_obj_size(r->val) == 1 && jr_old_type(r->val, "map<")) {
+        r->val = nullptr;
+    } else {
+        // The entries themselves.
+    }
 }
 
 const char* aiml_jr_error(void) { return g_jr_error.c_str(); }

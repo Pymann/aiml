@@ -987,5 +987,83 @@ EOT
     kill $STUB 2>/dev/null
 fi
 
+echo "── §17: a venv that is being changed cannot be used (F68-200…203) ──"
+VL="$WORK/vl"; "$AIML" venv create "$VL" > /dev/null 2>&1
+LP="$WORK/lockproj"; mkdir -p "$LP"
+cat > "$LP/slow.aiml" <<'EOF'
+- def:
+    name: main
+    return: i32
+    body:
+      - print: ["slow begins"]
+      - call: [time.sleep_ms, 4000]
+      - print: ["slow ends"]
+      - return: 0
+EOF
+sed 's/4000/1/; s/slow/quick/' "$LP/slow.aiml" > "$LP/quick.aiml"
+cat > "$LP/nested.aiml" <<EOF
+- def:
+    name: main
+    return: i32
+    body:
+      - call: [time.sleep_ms, 3000]
+      - decl: [argv, list<string>, ["$VL/bin/aiml", "$LP/quick.aiml"]]
+      - decl: [child, process, { call: [sys.exe, argv, { capture: true }] }]
+      - call: [child.wait]
+      - print: ["nested child \${child.returncode} \${child.stderr_buffer}"]
+      - return: 0
+EOF
+lx() { env -u AIML_VENV -u AIML_VENV_WAIT AIML_MEM_V3=1 "$@"; }
+until_text() { for _ in $(seq 100); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
+lx "$VL/bin/aiml" "$LP/quick.aiml" > /dev/null 2>&1      # fills the cache, makes .lock/
+check "a run makes .lock/ and says nothing" '[ -f "$VL/.lock/use" ] && [ -f "$VL/.lock/change" ]'
+
+# being changed: an aiml that starts says so, waits, and goes on
+flock -x "$VL/.lock/change" sleep 3 & HOLD=$!
+sleep 0.5; t0=$(date +%s%N)
+out=$(lx "$VL/bin/aiml" "$LP/quick.aiml" 2>&1); rc=$?; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+check "while the venv is being changed an aiml says so and waits (F68-200)" \
+  '[ $rc -eq 0 ] && echo "$out" | grep -q "is being changed" && echo "$out" | grep -q "quick ends" && [ $ms -ge 1500 ]'
+[ $rc -eq 0 ] || echo "$out" | tail -3
+wait $HOLD
+
+# one who changes and is killed leaves no lock
+lx "$VL/bin/aiml" "$LP/slow.aiml" > /dev/null 2>&1 & SLOW=$!
+for _ in $(seq 100); do flock -xn "$VL/.lock/use" true || break; sleep 0.1; done
+AIML_MEM_V3=1 "$AIML" venv create "$VL" > "$WORK/killed.out" 2>&1 & KILLED=$!
+until_text "$WORK/killed.out" "waiting for those"; flock -sn "$VL/.lock/change" true; held=$?
+kill -KILL $KILLED; wait $KILLED 2>/dev/null
+out=$(lx timeout 20 "$VL/bin/aiml" "$LP/quick.aiml" 2>&1); rc=$?
+check "a change that is killed leaves the venv usable (F68-200)" \
+  '[ $held -ne 0 ] && [ $rc -eq 0 ] && ! echo "$out" | grep -q "is being changed"'
+wait $SLOW
+
+# in use: who changes it names the process; at the end of its patience nothing is changed
+lx "$VL/bin/aiml" "$LP/slow.aiml" > "$WORK/slow.out" 2>&1 & SLOW=$!
+for _ in $(seq 100); do flock -xn "$VL/.lock/use" true || break; sleep 0.1; done
+before=$(stat -c %i "$VL/lib/libaiml.so")
+out=$(env -u AIML_VENV AIML_VENV_WAIT=0 "$AIML" venv create "$VL" 2>&1); rc=$?
+check "in use: refused after \$AIML_VENV_WAIT, the process named, nothing changed (F68-203)" \
+  '[ $rc -ne 0 ] && echo "$out" | grep -q "is in use" && echo "$out" | grep -q "slow.aiml" && [ "$(stat -c %i "$VL/lib/libaiml.so")" = "$before" ]'
+out=$(lx "$VL/bin/aiml" "$LP/quick.aiml" 2>&1); rc=$?
+check "a refused change blocks nobody" '[ $rc -eq 0 ] && ! echo "$out" | grep -q "is being changed"'
+out=$(lx "$AIML" venv create "$VL" 2>&1); rc=$?
+check "a change waits for who uses the venv, then does it (F68-201)" \
+  '[ $rc -eq 0 ] && echo "$out" | grep -q "waiting for those who use" && [ "$(stat -c %i "$VL/lib/libaiml.so")" != "$before" ]'
+wait $SLOW; check "and the running program ended in peace" 'grep -q "slow ends" "$WORK/slow.out"'
+
+# a change waits for an aiml that starts another one: that one must pass
+lx "$VL/bin/aiml" "$LP/nested.aiml" > "$WORK/nested.out" 2>&1 & NEST=$!
+for _ in $(seq 100); do flock -xn "$VL/.lock/use" true || break; sleep 0.1; done
+out=$(AIML_VENV_WAIT=60 lx timeout 60 "$AIML" venv create "$VL" 2>&1); rc=$?
+wait $NEST
+check "what a running aiml starts does not wait for the change behind it (F68-202)" \
+  '[ $rc -eq 0 ] && grep -q "nested child 0" "$WORK/nested.out" && ! grep -q "is being changed" "$WORK/nested.out"'
+[ $rc -eq 0 ] || { echo "$out" | tail -3; tail -3 "$WORK/nested.out"; }
+
+# install builds with the venv's own aiml and changes the venv after it, all in one command
+out=$(cd "$WORK" && lx "$VL/bin/aiml" venv list 2>&1); rc=$?
+check "the note about the change is gone when it is done" '[ $rc -eq 0 ] && [ ! -s "$VL/.lock/change" ]'
+
 [ $fail -eq 0 ] && echo "venv: PASS" || echo "venv: FAIL"
 exit $fail

@@ -1,0 +1,73 @@
+# SPEC: 19_classes, 61_memory_v3
+# `set: [<.member, local]` with member ptr<Interface> and local ptr<Class>: the member is a
+# fat pointer {obj, vtable} and owns the box from then on.  The bare object pointer was
+# stored; the first call through the member jumped to address 0.
+
+- interface:
+    name: Speaker
+    methods:
+      - [speak, [], string]
+
+- class:
+    name: Cat
+    implements: [Speaker]
+    members:
+      - [word, string, "meow", { access: public }]
+    methods:
+      - def:
+          name: speak
+          return: string
+          body:
+            - return: "${<.word}"
+
+- class:
+    name: Holder
+    members:
+      - [who, ptr<Speaker>, null, { access: public }]
+    methods:
+      # moved in from a local that was used before
+      - def:
+          name: fill
+          access: public
+          args: [[word, string]]
+          body:
+            - decl: [cat, ptr<Cat>, { new: Cat }]
+            - set: [cat.word, "${word}"]
+            - set: [<.who, cat]
+      # moved on one path only
+      - def:
+          name: fill_if
+          access: public
+          args: [[wanted, bool]]
+          body:
+            - decl: [cat, ptr<Cat>, { new: Cat }]
+            - set: [cat.word, "third"]
+            - if: [{ eq: [wanted, false] }, true]
+              then: [{ return: null }]
+            - set: [<.who, cat]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [holder, ptr<Holder>, { new: Holder }]
+      - call: [holder.fill, "first"]
+      - decl: [one, string, { call: [holder.who.speak] }]
+      - call: [holder.fill, "second"]
+      - decl: [two, string, { call: [holder.who.speak] }]
+      - call: [holder.fill_if, false]
+      - decl: [same, string, { call: [holder.who.speak] }]
+      - call: [holder.fill_if, true]
+      - decl: [three, string, { call: [holder.who.speak] }]
+      # from outside, into the member of another object
+      - decl: [cat, ptr<Cat>, { new: Cat }]
+      - set: [cat.word, "fourth"]
+      - set: [holder.who, cat]
+      - decl: [four, string, { call: [holder.who.speak] }]
+      - decl: [said, string, "${one} ${two} ${same} ${three} ${four}"]
+      - if: [{ neq: [said, "first second second third fourth"] }, true]
+        then:
+          - print: ["FAIL: ${said}"]
+          - return: 1
+      - print: ["PASS"]
+      - return: 0

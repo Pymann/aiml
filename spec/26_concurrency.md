@@ -59,12 +59,17 @@
 
 # 3. Shared Memory & Locking (Mutex)
 - decl: [mutex, lock]
-- call: [mutex.init]
+- call: [mutex.init]    # optional: without it the first acquire creates the mutex
 
 - call: [mutex.acquire] # Blocks if locked
 # ... critical section ...
 - call: [mutex.release]
 
+
+# A lock needs no init, wherever it stands (global, member, local): a lock nobody has
+# initialised gets its mutex from the first acquire, also when several threads arrive at the
+# same time.  Until 2026-12-27 that first acquire was a SIGSEGV (tests/test_lock_without_init.aiml).
+# init gives the lock a NEW mutex: call it before the lock is shared, never while it is held.
 
 # Example: Parallel Calculation
 - def:

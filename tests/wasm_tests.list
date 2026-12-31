@@ -22,8 +22,10 @@ tests/test_input_focus_lost_keys_wasm.aiml
 # spec/44_0 §2.3 + §8.3a: event layer, the edge survives a new press
 tests/test_input_pending_layer_wasm.aiml
 tests/test_wasm_list_clear_stride.aiml
+tests/test_wasm_map_drop_stride.aiml
 
 # spec/10 F10-23 — the bounds check puts the throw site into every function with
 # `at`/`get`; it must stay compilable and linkable on wasm32.
 tests/test_builtin_throw_after_list_alloc.aiml
 tests/test_base64.aiml
+tests/test_storage_missing_wasm.aiml

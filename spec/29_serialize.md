@@ -109,12 +109,20 @@ Data-value serialization (not code bundles). Implemented via **yyjson**.
 | `bool` | Plain string | `"true"` / `"false"` |
 | `string` | As-is | the string value |
 | Enum | Plain integer string | `"0"` for `Color.Red` |
-| struct / class / model | JSON object with `__type` | `{"__type":"Vec2","x":10,"y":20}` |
-| `list<T>` | JSON object with `__type` | `{"__type":"list<i32>","values":[1,2,3]}` |
-| `map<string:V>` | JSON object with `__type` | `{"__type":"map<string:i32>","entries":{"k":1}}` |
-| Nested struct field | JSON sub-object inline | `{"__type":"Outer","pos":{"x":1,"y":2}}` |
-| Nested list field | JSON array inline | `{"__type":"Wrapper","nums":[1,2,3]}` |
-| Nested map field | JSON object inline | `{"__type":"Wrapper","scores":{"a":10}}` |
+| struct / class / model | JSON object of the fields | `{"x":10,"y":20}` |
+| `list<T>` | JSON array | `[1,2,3]` |
+| `map<string:V>` | JSON object of the entries | `{"k":1}` |
+| Nested struct field | JSON sub-object inline | `{"pos":{"x":1,"y":2}}` |
+| Nested list field | JSON array inline | `{"nums":[1,2,3]}` |
+| Nested map field | JSON object inline | `{"scores":{"a":10}}` |
+| union | JSON object of the active variant, with `__type` | `{"__type":"Circle","rad":2.0}` (spec/78 F78-7) |
+
+- **F29-29** `sys.serialize` **invents no keys**: what stands in the text is what stands in
+  the value.  Until 2026-12-27 it wrote a list as `{"__type":"list<i32>","values":[…]}`, a
+  map as `{"__type":"map<…>","entries":{…}}` and a model with a leading `__type`.  Nothing
+  read `__type` back; the caller names the type (§5.2b).  Text stored in the old form is
+  still read (F29-27).  The one exception is a **union**: without the name of its variant it
+  could not be read back.  `tests/test_ser_no_invented_keys.aiml` holds both.
 
 ### 5.2 Addendum — maps are written with their content
 
@@ -140,7 +148,7 @@ this section closes that gap.
 | `pretty` | `i32` | 1 = indented, multi-line |
 | `indent` | `string` | one indent step (default two spaces) |
 | `newline` | `string` | line separator (default `\n`) |
-| `bare` | `i32` | 1 = **drop every `__type` key** from the result |
+| `bare` | `i32` | 1 = **drop every `__type` key** from the result; since F29-29 only unions have one |
 | `skip_empty` | `i32` | 1 = **drop empty members** (`""`, `[]`, `{}`) from the result (§5.2c) |
 
 ```aiml
@@ -158,9 +166,8 @@ this section closes that gap.
 
 - **F29-12** `bare` removes `__type` **recursively**, at every nesting depth.  What remains is
   ordinary JSON that a foreign reader accepts.
-- **F29-13** `bare` does **not** unwrap containers.  A top-level `list<T>` keeps its
-  `{"values":[…]}` shape, because the wrapper carries the structure, not the type claim.  A
-  list *inside* a model is an inline array anyway (§5.2) and is therefore unaffected.
+- **F29-13** (withdrawn 2026-12-27) Containers had a wrapper that `bare` kept.  They are
+  written without one now (F29-29).
 - **F29-14** A bare document can be read back with `sys.deserialize` — the type is named by the
   caller, not by the document (§5.2b).
 
@@ -244,7 +251,9 @@ configuration file (exodus: `exodus.json`) must find out that `"jobs":
   - a value of the **wrong JSON kind** with its path:
     `deps[2].version: expected a string, got a number`,
     `jobs: expected a number, got a string`.  The value then receives the
-    default value, as if it were missing.
+    default value, as if it were missing.  That includes the **root**, named `$`:
+    an object read as a `list<T>` is `$: expected an array, got an object`, an array read
+    as a map or a model `$: expected an object, got an array` (silent until 2026-12-27).
   Several findings are listed line by line (at most 20, then `…`).  An unknown
   key is **not** an error (F29-16).
 - **F29-26** The check belongs to the caller: whoever wants to be strict checks after
@@ -257,10 +266,11 @@ configuration file (exodus: `exodus.json`) must find out that `"jobs":
   ```
 - **F29-27** A `list<T>` may come as a **bare array**
   (`[1,2,3]`), a `map<string:V>` as a **bare object** (`{"a":1}`) —
-  the way foreign tools write them.  The wrapper (`{"values":[…]}`,
-  `{"entries":{…}}`, §5.2) is still read; an object counts as a wrapper if it
-  carries the key `entries` or `__type`.  Writing is unchanged,
-  with a wrapper (F29-13).
+  the way `sys.serialize` (F29-29) and foreign tools write them.  The wrappers
+  written until 2026-12-27 are still read: for a list an object with the key `values`, for a
+  map an object whose `entries` is itself an object (a map's values are scalars or strings,
+  so that is never an entry).  An empty object, or one with nothing but the old `__type`,
+  reads as an empty list.
 - **F29-28** The error text is **per thread**: two threads reading at the same time
   each see their own findings.
 
@@ -320,7 +330,7 @@ crash.
 - set: [v.x, 10]
 - set: [v.y, 20]
 - decl: [s, string]
-- set: [s, { call: [sys.serialize, v] }]   # → {"__type":"Vec2","x":10,"y":20}
+- set: [s, { call: [sys.serialize, v] }]   # → {"x":10,"y":20}
 
 - decl: [v2, Vec2]
 - set: [v2, { call: [sys.deserialize, s, "Vec2"] }]
@@ -331,7 +341,7 @@ crash.
 - call: [nums.push, 1]
 - call: [nums.push, 2]
 - decl: [js, string]
-- set: [js, { call: [sys.serialize, nums] }]   # → {"__type":"list<i32>","values":[1,2]}
+- set: [js, { call: [sys.serialize, nums] }]   # → [1,2]
 
 # Enum serialization (plain integer)
 - enum:
@@ -364,6 +374,7 @@ Executes the code object's entry point in an isolated scope.
 ```
 
 Plan: yyjson-based serialization for AIML
+(historical; the output format it describes, with `__type` and `values`, is superseded by F29-29)
 Context
 The existing serialization uses a hand-built YAML-like format with ~1000 lines of IR emission (StringBuilder, __aiml_get_field scanner). The wheel was reinvented. We replace it entirely with yyjson — a fast, simple C library — with a clean C wrapper layer called from LLVM IR via ctx.getFunction().
 
