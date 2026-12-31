@@ -1,0 +1,16 @@
+- def:
+    name: helper
+    args: [[hits, "ref<chan<i32>>"]]
+    body:
+      - call: [hits.send, 33]
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [hand, thread_handle]
+      - decl: [hits, chan<i32>]
+      - call: [hits.init, 1]
+      - set: [hand, { spawn: [helper, hits] }]
+      - decl: [val, i32, { call: [hits.recv] }]
+      - call: [hand.join]
+      - return: val

@@ -1,0 +1,7 @@
+- def:
+    name: main
+    return: i32
+    body:
+      - decl: [parts, list<i32>]
+      - call: [parts.push, 5]
+      - return: { +: [parts.len, 16] }

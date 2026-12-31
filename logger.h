@@ -3,6 +3,7 @@
 #include "src/sys/rt_libc.h"  // C library access goes through aiml::rt
 #include <iostream>
 #include <string>
+#include <atomic>
 #include <mutex>
 #include <chrono>
 #include <iomanip>
@@ -42,6 +43,11 @@ public:
     int32_t errorCount() const { return errorCount_; }
     void setErrorCount(int32_t n) { errorCount_ = n; }
 
+    // The errors this THREAD has logged.  "Did this compilation fail?" compares it before
+    // and after: a compilation stays on one thread, and what other threads of the program
+    // report meanwhile is not its error (spec/62 F62-99).
+    int32_t threadErrorCount() const { return threadState().errors; }
+
     // Suppress all output (errors still counted but not printed)
     void setSuppressed(bool s) { suppressed_ = s; }
     bool isSuppressed() const { return suppressed_; }
@@ -51,13 +57,16 @@ public:
     // the place in the compiler that triggered it — the latter is today the
     // only stable identifier of a check (see spec/49, open point "codes").
     struct Diag { const char* sev; std::string text; std::string origin; };
-    void setCollect(bool c) { collect_ = c; }
-    bool isCollecting() const { return collect_; }
-    const std::vector<Diag>& diags() const & { return diags_; }
+    // Per thread, for the same reason as threadErrorCount.
+    void setCollect(bool c) { threadState().collect = c; }
+    bool isCollecting() const { return threadState().collect; }
+    const std::vector<Diag>& diags() const & { return threadState().diags; }
 
     template<typename T>
     void log(LogLevel level, const T& msg, const char* file = nullptr, int32_t line = 0) {
-        if (collect_ && (level == LogLevel::ERROR || level == LogLevel::WARNING)) {
+        ThreadState& mine = threadState();
+        if (level == LogLevel::ERROR) { mine.errors++; }
+        if (mine.collect && (level == LogLevel::ERROR || level == LogLevel::WARNING)) {
             std::ostringstream os; os << msg;
             std::string org;
             if (file != nullptr) {
@@ -65,7 +74,7 @@ public:
                 org = (base != nullptr ? &base[1] : file);
                 org += ":" + std::to_string(line);
             }
-            diags_.push_back({level == LogLevel::ERROR ? "error" : "warning", os.str(), org});
+            mine.diags.push_back({level == LogLevel::ERROR ? "error" : "warning", os.str(), org});
         }
         if (level < level_) { return; }
         if (suppressed_) {
@@ -122,11 +131,14 @@ public:
     }
 
 private:
-    Logger() : level_(LogLevel::INFO), errorCount_(0), suppressed_(false), collect_(false) {}
+    Logger() : level_(LogLevel::INFO), errorCount_(0), suppressed_(false) {}
+    struct ThreadState { int32_t errors = 0; bool collect = false; std::vector<Diag> diags; };
+    static ThreadState& threadState() {
+        static thread_local ThreadState state;
+        return state;
+    }
     LogLevel level_;
-    int32_t errorCount_;
-    bool collect_;
-    std::vector<Diag> diags_;
+    std::atomic<int32_t> errorCount_;
     bool suppressed_;
     std::mutex mutex_;
 };

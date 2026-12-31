@@ -16,12 +16,15 @@
 #include "src/sys/ctx_runtime.h"      // spec/29_2 §14a: context handles
 #include "src/core/clearance.h"         // spec/65 F65-36: clearance per session
 #include "src/core/context.h"
+#include "src/core/compile_lock.h"
 #include "src/core/fptable.h"          // AIML_MAX_VERSIONS
 #include "src/core/schema_registry.h"  // AimlClassSchema, AIML_MAX_FIELDS
 #include <llvm/ExecutionEngine/ExecutionEngine.h>
 #include <llvm/Support/DynamicLibrary.h>
 #include <yaml-cpp/yaml.h>
 #include <memory>
+#include <mutex>
+#include <pthread.h>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -49,41 +52,108 @@ struct ExecCode {
 
 // ── Global state ──────────────────────────────────────────────────────────────
 
-static CompilerContext*       g_active_context = nullptr;
-static llvm::ExecutionEngine* g_active_ee      = nullptr;
+// What the running program is to `sys.exec`: its compiler context, its engine and its
+// fptable (cached after the first call to cache_fptable_globals).  One per program:
+// the host's belongs to the process, an isolated bundle or a `ctx` run gets one of its
+// own for as long as it runs (ProgramScope).  Before, all threads shared one set of
+// globals; two isolated runs at once swapped and freed each other's (spec/62 F62-99).
+struct ActiveProgram {
+    std::mutex             mu;    // guards filling the cache
+    CompilerContext*       context          = nullptr;
+    llvm::ExecutionEngine* ee               = nullptr;
+    void**                 fptable_current  = nullptr;
+    void***                fptable          = nullptr;
+    int32_t*               fptable_versions = nullptr;
+    const char**           func_names       = nullptr;
+    int32_t                func_count       = 0;
+};
 
-// fptable globals (cached after first call to cache_fptable_globals)
-static void**       g_fptable_current  = nullptr;
-static void***      g_fptable          = nullptr;
-static int32_t*     g_fptable_versions = nullptr;
-static const char** g_func_names       = nullptr;
-static int32_t      g_func_count       = 0;
+static ActiveProgram& hostProgram() {
+    static auto* const host = new ActiveProgram();   // outlives threads at exit
+    return *host;
+}
+
+// Null: this thread belongs to the host.
+static std::shared_ptr<ActiveProgram>& threadProgram() {
+    static thread_local std::shared_ptr<ActiveProgram> prog;
+    return prog;
+}
+
+static ActiveProgram& active() {
+    const std::shared_ptr<ActiveProgram>& mine = threadProgram();
+    return mine ? *mine : hostProgram();
+}
+
+// Gives this thread a program of its own and puts the previous one back at the end,
+// also when an exception leaves the run.
+class ProgramScope {
+public:
+    explicit ProgramScope(std::shared_ptr<ActiveProgram> prog) : before_(std::move(threadProgram())) {
+        threadProgram() = std::move(prog);
+    }
+    ~ProgramScope() { threadProgram() = std::move(before_); }
+    ProgramScope(const ProgramScope&) = delete;
+    ProgramScope& operator=(const ProgramScope&) = delete;
+    ProgramScope(ProgramScope&&) = delete;
+    ProgramScope& operator=(ProgramScope&&) = delete;
+private:
+    std::shared_ptr<ActiveProgram> before_;
+};
+
+struct ThreadStart {
+    void* (*entry)(void*);
+    void* arg;
+    std::shared_ptr<ActiveProgram> prog;
+};
+
+static void* threadMain(void* raw) {
+    const std::unique_ptr<ThreadStart> start(static_cast<ThreadStart*>(raw));
+    const ProgramScope scope(start->prog);
+    return start->entry(start->arg);
+}
 
 // Hot-reloaded AIMLCompiler instances must stay alive (they own the JIT engines).
 static std::vector<AIMLCompiler*> g_aot_compilers;
 }  // namespace
 
 extern "C" void aiml_set_active_context(void* ctx, void* ee) {
-    g_active_context = static_cast<CompilerContext*>(ctx);
-    g_active_ee      = static_cast<llvm::ExecutionEngine*>(ee);
+    ActiveProgram& prog = active();
+    const std::lock_guard<std::mutex> lock(prog.mu);
+    prog.context = static_cast<CompilerContext*>(ctx);
+    prog.ee      = static_cast<llvm::ExecutionEngine*>(ee);
     // Invalidate cached fptable pointers — new engine may have different addresses
-    g_fptable_current  = nullptr;
-    g_fptable          = nullptr;
-    g_fptable_versions = nullptr;
-    g_func_names       = nullptr;
-    g_func_count       = 0;
+    prog.fptable_current  = nullptr;
+    prog.fptable          = nullptr;
+    prog.fptable_versions = nullptr;
+    prog.func_names       = nullptr;
+    prog.func_count       = 0;
+}
+
+extern "C" int aiml_jit_thread_create(pthread_t* tid, const pthread_attr_t* attr,
+                                      void* (*entry)(void*), void* arg) {
+    int rc = 0;
+    if (!threadProgram()) {
+        rc = pthread_create(tid, attr, entry, arg);
+    } else {
+        auto start = std::make_unique<ThreadStart>(ThreadStart{entry, arg, threadProgram()});
+        rc = pthread_create(tid, attr, &threadMain, start.get());
+        if (rc == 0) { static_cast<void>(start.release()); }   // threadMain owns it now
+    }
+    return rc;
 }
 
 // ── cache_fptable_globals ─────────────────────────────────────────────────────
 
 namespace {
 static void cache_fptable_globals() {
-    if (g_fptable_current != nullptr) { return; }  // already cached
+    ActiveProgram& prog = active();
+    const std::lock_guard<std::mutex> lock(prog.mu);
+    if (prog.fptable_current != nullptr) { return; }  // already cached
 
-    if (g_active_ee != nullptr) {
+    if (prog.ee != nullptr) {
         // ── JIT mode: ask MCJIT engine for global addresses ──────────────────
-        auto ga = [](const char* nm) -> uint64_t {
-            return g_active_ee->getGlobalValueAddress(nm);
+        auto ga = [&prog](const char* nm) -> uint64_t {
+            return prog.ee->getGlobalValueAddress(nm);
         };
         const uint64_t cur  = ga("__aiml_fptable_current");
         const uint64_t tbl  = ga("__aiml_fptable");
@@ -95,26 +165,26 @@ static void cache_fptable_globals() {
             LOG_WARNING("exec_impl: __aiml_fptable_current not found in engine");
             return;
         }
-        g_fptable_current  = reinterpret_cast<void**>(cur);
-        g_fptable          = reinterpret_cast<void***>(tbl);
-        g_fptable_versions = reinterpret_cast<int32_t*>(vers);
-        g_func_names       = reinterpret_cast<const char**>(nms);
-        g_func_count       = cnt != 0 ? *reinterpret_cast<int32_t*>(cnt) : 0;
+        prog.fptable_current  = reinterpret_cast<void**>(cur);
+        prog.fptable          = reinterpret_cast<void***>(tbl);
+        prog.fptable_versions = reinterpret_cast<int32_t*>(vers);
+        prog.func_names       = reinterpret_cast<const char**>(nms);
+        prog.func_count       = cnt != 0 ? *reinterpret_cast<int32_t*>(cnt) : 0;
     } else {
 #ifdef __linux__
         // ── AOT mode: globals are in the binary — use dlsym + -rdynamic ─────
-        g_fptable_current  = static_cast<void**>(
+        prog.fptable_current  = static_cast<void**>(
             dlsym(RTLD_DEFAULT, "__aiml_fptable_current"));
-        g_fptable          = static_cast<void***>(
+        prog.fptable          = static_cast<void***>(
             dlsym(RTLD_DEFAULT, "__aiml_fptable"));
-        g_fptable_versions = static_cast<int32_t*>(
+        prog.fptable_versions = static_cast<int32_t*>(
             dlsym(RTLD_DEFAULT, "__aiml_fptable_versions"));
-        g_func_names       = static_cast<const char**>(
+        prog.func_names       = static_cast<const char**>(
             dlsym(RTLD_DEFAULT, "__aiml_func_names"));
         int32_t* const cnt       = static_cast<int32_t*>(
             dlsym(RTLD_DEFAULT, "__aiml_func_count"));
-        g_func_count       = cnt != nullptr ? *cnt : 0;
-        if (g_fptable_current == nullptr)
+        prog.func_count       = cnt != nullptr ? *cnt : 0;
+        if (prog.fptable_current == nullptr)
             LOG_WARNING("exec_impl: fptable not found via dlsym (missing -rdynamic?)");
 #endif
     }
@@ -125,9 +195,10 @@ static void cache_fptable_globals() {
 
 extern "C" int32_t aiml_fptable_find(const char* name) {
     cache_fptable_globals();
-    if (g_func_names == nullptr || name == nullptr) { return -1; }
-    for (int32_t i = 0; i < g_func_count; i++) {
-        if (g_func_names[i] != nullptr && aiml::rt::str_compare(g_func_names[i], name) == 0) {
+    const ActiveProgram& prog = active();
+    if (prog.func_names == nullptr || name == nullptr) { return -1; }
+    for (int32_t i = 0; i < prog.func_count; i++) {
+        if (prog.func_names[i] != nullptr && aiml::rt::str_compare(prog.func_names[i], name) == 0) {
             return i;
         }
     }
@@ -135,7 +206,8 @@ extern "C" int32_t aiml_fptable_find(const char* name) {
 }
 
 extern "C" void aiml_fptable_update(int32_t func_idx, int32_t version, void* fn_ptr) {
-    if (g_fptable_current == nullptr || g_fptable == nullptr || g_fptable_versions == nullptr) {
+    const ActiveProgram& prog = active();
+    if (prog.fptable_current == nullptr || prog.fptable == nullptr || prog.fptable_versions == nullptr) {
         LOG_ERROR("aiml_fptable_update: fptable not cached");
         return;
     }
@@ -144,22 +216,22 @@ extern "C" void aiml_fptable_update(int32_t func_idx, int32_t version, void* fn_
         LOG_ERROR("aiml_fptable_update: version out of range: " + std::to_string(version));
         return;
     }
-    // 2D table is stored row-major: row i starts at g_fptable + i*AIML_MAX_VERSIONS
-    // g_fptable points to the start of [N x [AIML_MAX_VERSIONS x i8*]]
+    // 2D table is stored row-major: row i starts at prog.fptable + i*AIML_MAX_VERSIONS
+    // prog.fptable points to the start of [N x [AIML_MAX_VERSIONS x i8*]]
     // Cast to flat pointer for row arithmetic:
-    void** flat = reinterpret_cast<void**>(g_fptable);
+    void** flat = reinterpret_cast<void**>(prog.fptable);
     flat[func_idx * AIML_MAX_VERSIONS + vi] = fn_ptr;
 
     // Atomically update the 1D fast-path array (8-byte aligned → naturally atomic on x86-64)
-    __atomic_store_n(&g_fptable_current[func_idx], fn_ptr, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&prog.fptable_current[func_idx], fn_ptr, __ATOMIC_SEQ_CST);
 
     // Update version counter
-    if (version > g_fptable_versions[func_idx]) {
-        g_fptable_versions[func_idx] = version;
+    if (version > prog.fptable_versions[func_idx]) {
+        prog.fptable_versions[func_idx] = version;
     }
 
-    const char* fname = (g_func_names != nullptr && func_idx < g_func_count)
-        ? g_func_names[func_idx] : "(?)";
+    const char* fname = (prog.func_names != nullptr && func_idx < prog.func_count)
+        ? prog.func_names[func_idx] : "(?)";
     LOG_INFO("fptable: " + std::string(fname) + " → v" + std::to_string(version));
 }
 
@@ -175,12 +247,13 @@ extern "C" void aiml_fptable_update(int32_t func_idx, int32_t version, void* fn_
 // llvm::sys::DynamicLibrary so the new JIT module can resolve calls to them.
 namespace {
 static uint64_t compileYamlChunk(ExecList* cc, const std::string& funcName) {
-    if (cc == nullptr || cc->size == 0 || g_active_context == nullptr || g_active_ee == nullptr) { return 0; }
+    ActiveProgram& prog = active();
+    if (cc == nullptr || cc->size == 0 || prog.context == nullptr || prog.ee == nullptr) { return 0; }
 
     // Step 1: Export all user-defined functions from the live engine so the new
     //         JIT module can resolve inter-function calls as external symbols.
-    for (auto& [nm, fi] : g_active_context->functions) {
-        uint64_t addr = g_active_ee->getFunctionAddress(nm);
+    for (auto& [nm, fi] : prog.context->functions) {
+        uint64_t addr = prog.ee->getFunctionAddress(nm);
         if (addr != 0) { llvm::sys::DynamicLibrary::AddSymbol(nm, reinterpret_cast<void*>(addr)); }
     }
 
@@ -302,6 +375,7 @@ extern "C" int32_t aiml_lib_load(void* raw) {
         LOG_WARNING("aiml_lib_load: empty bundle — nothing to load");
         return 0;
     }
+    const aiml::CompileLock compiling(aiml::compileMutex());   // guards the two lists, too
     auto comp = std::make_unique<AIMLCompiler>();
     const int32_t n = comp->compileLibraryAndRegister(src);
     if (n < 0) { return -1; }
@@ -310,7 +384,10 @@ extern "C" int32_t aiml_lib_load(void* raw) {
     return n;
 }
 
-extern "C" int32_t aiml_lib_count(void) { return static_cast<int>(g_lib_sources.size()); }
+extern "C" int32_t aiml_lib_count(void) {
+    const aiml::CompileLock compiling(aiml::compileMutex());
+    return static_cast<int>(g_lib_sources.size());
+}
 
 extern "C" int32_t aiml_isolated_exec(void* raw) {
     if (raw == nullptr) { return -2; }
@@ -348,35 +425,24 @@ extern "C" int32_t aiml_isolated_exec(void* raw) {
     LOG_INFO("aiml_isolated_exec: compiled source (" +
              std::to_string(yaml_source.size()) + " bytes)");
 
-    // ── Save caller's global context ──────────────────────────────────────────
-    auto* const saved_ctx      = g_active_context;
-    auto* const saved_ee       = g_active_ee;
-    auto* const saved_fptable  = g_fptable_current;
-
     // ── Compile + run in isolated AIMLCompiler ────────────────────────────────
+    // The run is a program of its own to `sys.exec`; the caller's stays untouched.
     int32_t rc = -1;
     {
+        std::string compilerPath;
+        if (active().context != nullptr) { compilerPath = active().context->compilerPath; }
+        const ProgramScope scope(std::make_shared<ActiveProgram>());
         AIMLCompiler iso;
-        if (g_active_context != nullptr) {
-            iso.compilerPath = g_active_context->compilerPath;
-        }
+        iso.compilerPath = compilerPath;
         // Only DECLARE loaded libraries (spec/29_2 §15): signatures
         // become known, the bodies were compiled once when loading and
         // are reachable via DynamicLibrary::AddSymbol.
-        for (const auto& lib : g_lib_sources) { iso.compileDeclarationsOnly(lib); }
+        {
+            const aiml::CompileLock compiling(aiml::compileMutex());   // guards g_lib_sources, too
+            for (const auto& lib : g_lib_sources) { iso.compileDeclarationsOnly(lib); }
+        }
         rc = iso.compileAndRun(yaml_source);
     } // iso destructor frees its LLVMContext, Module, IRBuilder, CompilerContext
-
-    // ── Restore caller's global context ──────────────────────────────────────
-    // (inner jitRun sets them to nullptr via aiml_set_active_context(nullptr,nullptr))
-    g_active_context   = saved_ctx;
-    g_active_ee        = saved_ee;
-    g_fptable_current  = saved_fptable;
-    // Invalidate other cached fptable pointers — will re-cache on next use
-    g_fptable          = nullptr;
-    g_fptable_versions = nullptr;
-    g_func_names       = nullptr;
-    g_func_count       = 0;
 
     LOG_INFO("aiml_isolated_exec: finished with rc=" + std::to_string(rc));
     return rc;
@@ -413,29 +479,19 @@ static int32_t aiml_ctx_exec_or_load(void* handle, void* raw, int32_t run_entry)
             ret_val = 0;
         } else {
 
-            auto* const saved_ctx     = g_active_context;
-            auto* const saved_ee      = g_active_ee;
-            auto* const saved_fptable = g_fptable_current;
-
             // The handle is a table entry; the instance fetches the table.
             auto* comp = static_cast<AIMLCompiler*>(aiml_ctx_compiler(handle));
             if (comp == nullptr) {
                 LOG_ERROR("aiml_ctx_exec_code: unknown context handle");
                 ret_val = -2;
             } else {
+                const ProgramScope scope(std::make_shared<ActiveProgram>());
                 const int32_t rc = run_entry != 0 ? comp->execInContext(yaml_source)
                                    : comp->loadInContext(yaml_source);
                 // The context remembers what this bundle defined (F29_2-…f):
                 // the CompilerContext itself is discarded with the next bundle.
                 aiml_ctx_record_symbols(handle);
 
-                g_active_context   = saved_ctx;
-                g_active_ee        = saved_ee;
-                g_fptable_current  = saved_fptable;
-                g_fptable          = nullptr;
-                g_fptable_versions = nullptr;
-                g_func_names       = nullptr;
-                g_func_count       = 0;
                 ret_val = rc;
             }
         }
@@ -454,13 +510,16 @@ extern "C" int32_t aiml_exec_code(void* raw) {
 
     // Locate fptable (JIT: engine; AOT: dlsym)
     cache_fptable_globals();
+    ActiveProgram& prog = active();
 
     // ── 1. Code chunks: version-guarded hot-reload ────────────────────────────
     // spec/65 §5b: a refused write permission aborts the run.  Only logging
     // and running on would be the silent variant that F65-30 abolishes.
     bool policy_denied = false;
     ExecList* cc = code->code_chunks;
-    if (cc != nullptr && cc->size > 0 && g_active_context != nullptr) {
+    if (cc != nullptr && cc->size > 0 && prog.context != nullptr) {
+        // Reads and changes the program's tables and compiles: one thread at a time.
+        const aiml::CompileLock compiling(aiml::compileMutex());
         for (int32_t i = 0; i < cc->size; i++) {
             if (cc->data[i] == nullptr) { continue; }
             try {
@@ -481,11 +540,11 @@ extern "C" int32_t aiml_exec_code(void* raw) {
                     }
 
                     if (table.count(nm)) {
-                        // Use live fptable version as current (functions: g_fptable_versions,
+                        // Use live fptable version as current (functions: prog.fptable_versions,
                         // classes: compiled_version — both immune to visitTopLevel re-def updates).
                         int32_t fidx = aiml_fptable_find(nm.c_str());
-                        uint64_t cur_ver = (fidx >= 0 && g_fptable_versions != nullptr)
-                            ? static_cast<uint64_t>(g_fptable_versions[fidx])
+                        uint64_t cur_ver = (fidx >= 0 && prog.fptable_versions != nullptr)
+                            ? static_cast<uint64_t>(prog.fptable_versions[fidx])
                             : table.at(nm).compiled_version;
 
                         // spec/65 F65-28/F65-29: FIRST the permission, THEN the
@@ -564,9 +623,9 @@ extern "C" int32_t aiml_exec_code(void* raw) {
                     }
                 };
 
-                tryHotReload("def",   g_active_context->functions);
-                tryHotReload("class", g_active_context->classes);
-                tryHotReload("model", g_active_context->classes);  // model: also in classes map
+                tryHotReload("def",   prog.context->functions);
+                tryHotReload("class", prog.context->classes);
+                tryHotReload("model", prog.context->classes);  // model: also in classes map
                 // enums: baked immediates, no hot-reload
 
             } catch (...) {}
@@ -595,22 +654,22 @@ extern "C" int32_t aiml_exec_code(void* raw) {
 
     // Helper: get LLVM function metadata for calling-convention check
     auto getLlvmFn = [&]() -> llvm::Function* {
-        if (g_active_context == nullptr) { return nullptr; }
-        auto it = g_active_context->functions.find(funcName);
-        return (it != g_active_context->functions.end()) ? it->second.func : nullptr;
+        if (prog.context == nullptr) { return nullptr; }
+        auto it = prog.context->functions.find(funcName);
+        return (it != prog.context->functions.end()) ? it->second.func : nullptr;
     };
 
     // Try fptable_current first (covers hot-reload case for both JIT and AOT)
-    if (g_fptable_current != nullptr) {
+    if (prog.fptable_current != nullptr) {
         const int32_t fidx = aiml_fptable_find(funcName.c_str());
-        if (fidx >= 0 && g_fptable_current[fidx] != nullptr) {
+        if (fidx >= 0 && prog.fptable_current[fidx] != nullptr) {
             llvm::Function* const llvmFn = getLlvmFn();
             if (llvmFn != nullptr && llvmFn->arg_size() > 0) {
                 LOG_WARNING("sys.exec: start_call '" + funcName +
                             "' requires arguments — skipped");
                 return 0;
             }
-            void* const fp = g_fptable_current[fidx];
+            void* const fp = prog.fptable_current[fidx];
             if (llvmFn != nullptr && llvmFn->getReturnType()->isVoidTy()) {
                 (reinterpret_cast<void(*)()>(fp))();
                 return 0;
@@ -620,9 +679,9 @@ extern "C" int32_t aiml_exec_code(void* raw) {
     }
 
     // Fallback: direct engine lookup (JIT, function not in fptable or fptable unavailable)
-    if (g_active_ee == nullptr) { return -2; }
+    if (prog.ee == nullptr) { return -2; }
 
-    const uint64_t addr = g_active_ee->getFunctionAddress(funcName);
+    const uint64_t addr = prog.ee->getFunctionAddress(funcName);
     if (addr == 0) {
         LOG_ERROR("sys.exec: function not found: " + funcName);
         return -1;

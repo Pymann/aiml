@@ -1,0 +1,5 @@
+- def:
+    name: main
+    return: i32
+    body:
+      - return: { call: [no_such_function_here] }

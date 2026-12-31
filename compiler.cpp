@@ -10,6 +10,7 @@
 #include "src/core/build_defines.h"
 #include "src/core/obfuscate.h"
 #include "src/core/optimize.h"
+#include "src/core/compile_lock.h"
 #include "exec_impl.h"
 #include "src/core/builtin_registry.h"
 #include "src/core/asset_scanner.h"
@@ -521,6 +522,7 @@ std::unique_ptr<llvm::TargetMachine> outputTargetMachine(const std::string& trip
 }  // namespace
 
 AIMLCompiler::AIMLCompiler() {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     context_ = std::make_unique<llvm::LLVMContext>();
     module_ = std::make_unique<llvm::Module>("AIML_Module", *context_);
 
@@ -550,6 +552,7 @@ AIMLCompiler::AIMLCompiler() {
 }
 
 AIMLCompiler::~AIMLCompiler() {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // Destroy in reverse-construction order:
     // CompilerContext holds refs to module + builder → destroy first.
     delete static_cast<CompilerContext*>(compiler_ctx_);
@@ -1241,6 +1244,7 @@ void AIMLCompiler::reportPhaseTimes() const {
 }
 
 void AIMLCompiler::compile(const std::string& filename, const std::string& outputFilename) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     LOG_DEBUG("Compiling " + filename);
     // spec/72 F72-8: when the OUTERMOST compile ends (imports compile in nested ones), the
     // defines no file named are reported.
@@ -1901,6 +1905,7 @@ void AIMLCompiler::compile(const std::string& filename, const std::string& outpu
 // Like compile() but parses from an in-memory YAML string instead of a file.
 // No IR file is written; the compiled module stays in module_ for jitRun().
 void AIMLCompiler::compileFromString(const std::string& yaml_source_in) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     LOG_DEBUG("compileFromString: " + std::to_string(yaml_source_in.size()) + " bytes");
 
     // spec/62 §13.5f: a declared pipeline is rewritten into the composed form
@@ -2038,14 +2043,14 @@ int32_t AIMLCompiler::compileAndRun(const std::string& yaml_source) {
     // Remember the error count BEFORE compiling: the caller (e.g. an agent that
     // has already executed bundles) may already have counted errors; we are
     // only interested in the ones from THIS run.
-    const int32_t errsBefore = Logger::instance().errorCount();
+    const int32_t errsBefore = Logger::instance().threadErrorCount();
     compileFromString(yaml_source);
     generateEntryPoint();
     // spec/29_2 §17: without this check a bundle with
     // compile errors (e.g. "Unknown function") still reported rc=0 — the
     // receiver would have reported a step as successful that never ran.
     int32_t ret_val{};
-    if (Logger::instance().errorCount() > errsBefore) {
+    if (Logger::instance().threadErrorCount() > errsBefore) {
         LOG_ERROR("compileAndRun: bundle has compile errors — not executed");
         ret_val = -3;
     } else {
@@ -2061,6 +2066,7 @@ int32_t AIMLCompiler::compileAndRun(const std::string& yaml_source) {
 // MCJIT resolves via DynamicLibrary.  That is the difference between
 // "compile the library along with every step" and "compile once, call often".
 int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     compileFromString(yaml_source);
 
     loadHostSymbols();
@@ -2107,6 +2113,7 @@ int32_t AIMLCompiler::compileLibraryAndRegister(const std::string& yaml_source) 
 // Take over signatures, do NOT generate bodies.  Cheap, because the expensive
 // code generation is dropped; the calls end up as external symbols in the module.
 void AIMLCompiler::compileDeclarationsOnly(const std::string& yaml_source) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // The flag belongs to the compiler, not to the context: compileFromString
     // creates the context ANEW, and what one set beforehand in the old one is
     // gone afterwards (found 2026-10-25 while building `ctx`, spec/29_2 §14a).
@@ -2171,6 +2178,7 @@ int32_t AIMLCompiler::loadInContext(const std::string& yaml_source) {
 }
 
 int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_entry) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // A fresh module, if the previous one has passed to its engine.
     // The CONTEXT is created anew by compileFromString anyway — that is why
     // the earlier bundles are DECLARED again here: their signatures
@@ -2191,7 +2199,7 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
     logger.setCollect(true);
     ctx_errors_.clear();
 
-    const int32_t errsBefore = logger.errorCount();
+    const int32_t errsBefore = logger.threadErrorCount();
     compileFromString(yaml_source);
     generateEntryPoint();
 
@@ -2203,7 +2211,7 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
     }
     logger.setCollect(wasCollecting);
 
-    if (logger.errorCount() > errsBefore) {
+    if (logger.threadErrorCount() > errsBefore) {
         LOG_ERROR("execInContext: bundle has compile errors — not executed");
         return -3;
     }
@@ -2250,6 +2258,7 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
 
     aiml_set_active_context(compiler_ctx_, eng);
     std::vector<llvm::GenericValue> noArgs;
+    compiling.unlock();   // the bundle's own code runs outside the lock
     llvm::GenericValue rv = eng->runFunction(mainFunc, noArgs);
     aiml_set_active_context(nullptr, nullptr);
 
@@ -2260,6 +2269,7 @@ int32_t AIMLCompiler::compileInContext(const std::string& yaml_source, bool run_
 // searched, newest first — a later bundle may overwrite an earlier
 // one, and whoever asks means the state as of now.
 uint64_t AIMLCompiler::symbolAddress(const std::string& name) const {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     uint64_t ret_val{};
     bool ret_found = false;
     for (auto it = ctx_engines_.rbegin(); it != ctx_engines_.rend(); ++it) {
@@ -2274,6 +2284,7 @@ uint64_t AIMLCompiler::symbolAddress(const std::string& name) const {
 
 uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
                                                    const std::string& funcName) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // Compile the YAML (may contain class/model/def nodes — full dependency context).
     compileFromString(yaml_source);
 
@@ -2314,6 +2325,7 @@ uint64_t AIMLCompiler::compileChunkAndGetAddress(const std::string& yaml_source,
 }
 
 void AIMLCompiler::generateEntryPoint() {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // This method generates the 'int main(int argc, char** argv)' entry point.
     // It should only be called if we are building an executable or running JIT.
     
@@ -2546,6 +2558,7 @@ void AIMLCompiler::generateEntryPoint() {
 }
 
 void AIMLCompiler::setTargetTriple(const std::string& triple) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // Re-register all targets so non-native triples (e.g. wasm32) are available.
     llvm::InitializeAllTargetInfos();
     llvm::InitializeAllTargets();
@@ -2594,6 +2607,7 @@ void AIMLCompiler::setAssetRoots(const std::string& commaList) {
 }
 
 void AIMLCompiler::saveModule(const std::string& outputFilename) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // The IR is verified BEFORE writing — just as in the JIT path and in
     // compileToObject.  Previously this path went to disk unverified, and
     // that is the path exodus uses for .ll output: a call with the
@@ -2649,6 +2663,7 @@ void AIMLCompiler::saveModule(const std::string& outputFilename) {
 }
 
 void AIMLCompiler::compileToObject(const std::string& /*filename*/, const std::string& outputFilename) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // §11.2: total runs from the first parse to the last write.  The object
     // output happens AFTER compile(), so it keeps counting here -- otherwise
     // the object path reports a total that is smaller than its emit phase
@@ -2768,6 +2783,7 @@ int32_t AIMLCompiler::jitRun() {
 // address and multi-file programs crashed as soon as they received arguments.
 // argc/argv must remain valid for the entire duration of execution.
 int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
+    aiml::CompileLock compiling(aiml::compileMutex());   // spec/62 F62-99
     // EXTREMELY IMPORTANT: Load host process symbols so JIT can find malloc, printf, etc.
     LOG_DEBUG("LoadLibraryPermanently...");
     const bool loadFailed = llvm::sys::DynamicLibrary::LoadLibraryPermanently(nullptr);
@@ -4082,6 +4098,8 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     // Explicitly add printf
     // oculus-ignore OC-0167: JIT-compiled code binds the C library symbol itself, not a call
     llvm::sys::DynamicLibrary::AddSymbol("printf", jitSymbolAddress(&printf));
+    // A thread of an isolated program belongs to that program, not to its host.
+    llvm::sys::DynamicLibrary::AddSymbol("pthread_create", jitSymbolAddress(&aiml_jit_thread_create));
 
     LOG_DEBUG("Running main...");
 
@@ -4105,6 +4123,7 @@ int32_t AIMLCompiler::jitRun(int32_t argc, char** argv) {
     // no matching catch) unwinds out of runFunction.  Catch it here so the
     // process reports the message and exits cleanly (code 2) instead of
     // std::terminate/core-dumping (spec/22 "Exception Propagation").
+    compiling.unlock();   // the program itself runs outside the lock
     llvm::GenericValue result;
     try {
         result = engine->runFunction(mainFunc, args);
@@ -4443,9 +4462,9 @@ void AIMLCompiler::resolveImport(const std::string& path) {
     // Emit into a temp file and publish by rename only if the import (and its own
     // imports) compiled cleanly: a failed compile must never become a cache hit, and
     // concurrent runs only ever see complete objects (spec/37 §3).
-    const int32_t errorsBefore = Logger::instance().errorCount();
+    const int32_t errorsBefore = Logger::instance().threadErrorCount();
     subCompiler.compile(path, "/dev/null");
-    if (!reportPrefabsMode && Logger::instance().errorCount() == errorsBefore) {
+    if (!reportPrefabsMode && Logger::instance().threadErrorCount() == errorsBefore) {
         const std::string tmpPath = objPath + ".tmp." + std::to_string(getpid());
         if (emitImportsAsLL) {
             // Text IR for external toolchains (emcc). Library imports don't need
@@ -4455,7 +4474,7 @@ void AIMLCompiler::resolveImport(const std::string& path) {
             subCompiler.compileToObject(path, tmpPath);
         }
         std::error_code ec;
-        if (Logger::instance().errorCount() == errorsBefore) {
+        if (Logger::instance().threadErrorCount() == errorsBefore) {
             fs::rename(tmpPath, objPath, ec);
             if (ec) LOG_ERROR("Could not publish " + objPath + ": " + ec.message());
         }

@@ -1,0 +1,108 @@
+# Eight threads compile and run bundles at the same time (spec/62 F62-99): good ones,
+# one that starts a thread itself, one that does not compile, and one that waits.
+# Every caller gets the answer of ITS bundle.  Driven by run.sh.
+
+- decl: [g_wrong, i32, 0]
+- decl: [g_lock, lock]
+
+- def:
+    name: wrong
+    args: [[what, string]]
+    body:
+      - print: ["  WRONG ${what}"]
+      - call: [g_lock.acquire]
+      - set: [g_wrong, { +: [g_wrong, 1] }]
+      - call: [g_lock.release]
+
+- def:
+    name: expect_rc
+    args: [[file, string], [want, i32]]
+    body:
+      - decl: [text, string, { call: [io.read_file, file] }]
+      - decl: [pkg, Code, { call: [sys.code_from, text, { context: true }] }]
+      - decl: [got, i32, { call: [sys.exec, pkg] }]
+      - if:
+          condition: { neq: [got, want] }
+          then:
+            - call: [wrong, "${file}: ${got} instead of ${want}"]
+
+# A `ctx` whose bundle is broken lists its two messages and none of another thread.
+- def:
+    name: expect_errors
+    args: [[file, string], [want, i32]]
+    body:
+      - decl: [text, string, { call: [io.read_file, file] }]
+      - decl: [room, ctx_handle, { call: [ctx.new] }]
+      - decl: [got, i32, { call: [room.exec, { call: [sys.code_from, text] }] }]
+      - decl: [why, list<string>, { call: [room.errors] }]
+      - if:
+          condition: { neq: [why.len, want] }
+          then:
+            - call: [wrong, "${file}: ${why.len} errors instead of ${want} (rc ${got})"]
+
+- def:
+    name: worker
+    args: [[tag, i32]]
+    body:
+      - call: [expect_rc, "tests/concurrent_exec/good.txt", 17]
+      - call: [expect_rc, "tests/concurrent_exec/bad.txt", -3]
+      - call: [expect_rc, "tests/concurrent_exec/threads.txt", 33]
+      - call: [expect_errors, "tests/concurrent_exec/bad.txt", 2]
+      - call: [expect_errors, "tests/concurrent_exec/good.txt", 0]
+
+- def:
+    name: waiter
+    args: [[tag, i32]]
+    body:
+      - call: [expect_rc, "tests/concurrent_exec/waits.txt", 44]
+
+- def:
+    name: main
+    return: i32
+    body:
+      - call: [g_lock.init]
+      - decl: [thr_a, thread_handle]
+      - decl: [thr_b, thread_handle]
+      - decl: [thr_c, thread_handle]
+      - decl: [thr_d, thread_handle]
+      - decl: [thr_e, thread_handle]
+      - decl: [thr_f, thread_handle]
+      - decl: [thr_g, thread_handle]
+      - decl: [thr_h, thread_handle]
+      - set: [thr_a, { spawn: [worker, 1] }]
+      - set: [thr_b, { spawn: [worker, 2] }]
+      - set: [thr_c, { spawn: [worker, 3] }]
+      - set: [thr_d, { spawn: [worker, 4] }]
+      - set: [thr_e, { spawn: [worker, 5] }]
+      - set: [thr_f, { spawn: [worker, 6] }]
+      - set: [thr_g, { spawn: [worker, 7] }]
+      - set: [thr_h, { spawn: [worker, 8] }]
+      - call: [thr_a.join]
+      - call: [thr_b.join]
+      - call: [thr_c.join]
+      - call: [thr_d.join]
+      - call: [thr_e.join]
+      - call: [thr_f.join]
+      - call: [thr_g.join]
+      - call: [thr_h.join]
+
+      # Compiling is serialised, running is not: four bundles that wait 400 ms each.
+      - decl: [start_ms, i64, { call: [time.now] }]
+      - set: [thr_a, { spawn: [waiter, 1] }]
+      - set: [thr_b, { spawn: [waiter, 2] }]
+      - set: [thr_c, { spawn: [waiter, 3] }]
+      - set: [thr_d, { spawn: [waiter, 4] }]
+      - call: [thr_a.join]
+      - call: [thr_b.join]
+      - call: [thr_c.join]
+      - call: [thr_d.join]
+      - decl: [took_ms, i64, { -: [{ call: [time.now] }, start_ms] }]
+      - if:
+          condition: { ge: [took_ms, 1600] }
+          then:
+            - call: [wrong, "four waiting bundles ran one after the other: ${took_ms} ms"]
+      - if:
+          condition: { neq: [g_wrong, 0] }
+          then: [{ return: 1 }]
+      - print: ["mixed PASS"]
+      - return: 0

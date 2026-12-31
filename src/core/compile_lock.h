@@ -1,0 +1,22 @@
+// spec/62 F62-99 — one compilation at a time per process.
+//
+// A running program may compile from several threads at once (`sys.exec` of an isolated
+// bundle, `ctx`, `sys.lib_load`, hot reload).  The compiler shares tables between its
+// instances: the import cache and its hashes, the defines, the asset store, LLVM's
+// one-time initialisation.  Every entry into AIMLCompiler takes this lock; it is
+// recursive, because one entry calls another.  It is NEVER held while compiled code runs:
+// that code may compile itself or wait for a thread that does.
+#pragma once
+#include <mutex>
+
+namespace aiml {
+
+// Never destroyed: compilers may still die during static destruction.
+inline std::recursive_mutex& compileMutex() {
+    static auto* const mu = new std::recursive_mutex();
+    return *mu;
+}
+
+using CompileLock = std::unique_lock<std::recursive_mutex>;
+
+}  // namespace aiml

@@ -152,14 +152,20 @@ void* aiml_ctx_new(void) {
 }
 
 void aiml_ctx_free(void* handle) {
-    std::lock_guard<std::mutex> lock(g_ctx_mu);
-    for (auto it = g_ctxs.begin(); it != g_ctxs.end(); ++it) {
-        if (it->get() == handle) {
-            g_ctxs.erase(it);
-            LOG_INFO("ctx: context closed");
-            return;
+    // Destroyed after the table lock is released: the compiler's destructor waits for the
+    // compile lock (spec/62 F62-99), which must not hold up every other context.
+    std::unique_ptr<CtxSlot> closed;
+    {
+        std::lock_guard<std::mutex> lock(g_ctx_mu);
+        for (auto it = g_ctxs.begin(); it != g_ctxs.end(); ++it) {
+            if (it->get() == handle) {
+                closed = std::move(*it);
+                g_ctxs.erase(it);
+                break;
+            }
         }
     }
+    if (closed) { LOG_INFO("ctx: context closed"); }
 }
 
 void* aiml_ctx_compiler(void* handle) {

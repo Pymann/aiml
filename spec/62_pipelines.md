@@ -1618,6 +1618,21 @@ at **runtime**.  That would restrict the purity check (§10.2) to the declared f
   not safe under load.  What changes is the sentence "went through without errors" — it holds for those
   10 runs, not as a statement about the path.  Whoever raises the question again must also explain this
   crash.  Cross-reference: `spec/65` F65-25 (one process per user) relies on this.
+  **Resolved (2026-12-31).**  The crash had nothing to do with LLVM.  All threads shared one set of
+  globals for "the running program" (compiler context, engine, function table): two isolated runs
+  at once saved, swapped and restored each other's, and the next one read a compiler context that
+  was already freed.  Measured before: 6 of 48 runs of the test crashed; after: 0 of 200.  Now holds:
+  - Each isolated run and each `ctx` run is a program of its own, bound to the thread that runs it
+    and to the threads it starts.  The host's is untouched.
+  - The compiler takes **one process-wide lock** itself, whoever calls it (`sys.exec`, `ctx`,
+    `sys.lib_load`, hot reload).  It is released while the compiled code runs, so bundles wait
+    for each other's compilation but run in parallel.
+  - Errors are counted per thread: a bundle fails for its own compile errors, not for a message
+    another thread logs meanwhile, and `cx.errors` lists only its own.
+
+  Tests: `tests/concurrent_exec/run.sh`, `tests/test_concurrent_isolated_exec.aiml`.  Not covered: the
+  session policy of `sys.exec(pkg, clearance)` is still one per process (`spec/65` F65-36), so runs
+  with different clearances must not overlap.
 - **F62-100** The observer (§13.2) is called **serialised**, even when lanes run in
   parallel.  It is user-written aiml code in the caller's context (F62-89); calling it from eight
   threads at once would mean making every observer thread-safe without warning.

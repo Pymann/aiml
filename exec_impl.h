@@ -1,9 +1,15 @@
 #pragma once
+#include <pthread.h>
 #include <stdint.h>
 
 // Set the active CompilerContext and ExecutionEngine for aiml_exec_code.
 // Called from jitRun() before/after engine->runFunction().
 extern "C" void aiml_set_active_context(void* ctx, void* ee);
+
+// pthread_create for JIT-compiled code: the new thread belongs to the same program as
+// its creator, so that `sys.exec` in it sees the isolated program and not the host.
+extern "C" int aiml_jit_thread_create(pthread_t* tid, const pthread_attr_t* attr,
+                                      void* (*entry)(void*), void* arg);
 
 // Execute a Code object (produced by sys.bundle).
 // Returns: 0=success, -1=error, -2=no active context/engine

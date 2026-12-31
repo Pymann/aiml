@@ -1,0 +1,6 @@
+- def:
+    name: main
+    return: i32
+    body:
+      - call: [time.sleep_ms, 400]
+      - return: 44
